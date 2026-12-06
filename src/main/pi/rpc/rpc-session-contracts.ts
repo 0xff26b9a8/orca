@@ -19,6 +19,7 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionAtRestCommands } from '../../native-chat/agent-session-wire/options/structured-agent-session-at-rest-commands'
 
 export type PiRpcConnection = Pick<
   JsonlRpcAgentConnection,
@@ -95,4 +96,5 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     [K in 'identity' | 'spawnToken']: StructuredAgentSessionAcquireInput[K]
   }) => Promise<PiRpcResolvedLaunch>
   readProcessStartTime?: (pid: number) => Promise<number | null>
+  atRestCommands?: StructuredAgentSessionAtRestCommands
 }

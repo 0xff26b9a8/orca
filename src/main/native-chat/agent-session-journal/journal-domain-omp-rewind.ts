@@ -45,6 +45,6 @@ export function planOmpJournalRewindCut(
   const cut: JournalRewindCut = { floor, providerItemId, beforeTurnId, keptTurnId: null }
   return {
     cut,
-    membership: { floor, boundary, nativeId: target.nativeId, scopedTurns: true }
+    membership: { floor, boundary, nativeId: target.nativeId, byTurnRecord: true }
   }
 }

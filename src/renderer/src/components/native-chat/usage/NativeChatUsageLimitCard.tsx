@@ -23,7 +23,7 @@ import {
   openUsageLimitContinueSetting,
   type NativeChatUsageLimitAutoContinueState
 } from './native-chat-usage-limit-auto-continue-setting'
-import { useUsageLimitContinueClock } from './use-usage-limit-continue-clock'
+import { useUsageLimitContinueClock, useUsageLimitLocalDay } from './use-usage-limit-continue-clock'
 import { usageLimitNoticeCopyText } from './native-chat-usage-limit-copy-text'
 import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-limit-row-words'
 import {
@@ -114,6 +114,9 @@ export function NativeChatUsageLimitCard({
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const limitedAccount = view.usageLimitLimitedAccount
+  // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
+  useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
   const manualToday = manualAt === undefined ? true : isUsageLimitResetToday(manualAt)
   const autoCopyKey = autoToday
@@ -156,9 +159,7 @@ export function NativeChatUsageLimitCard({
         : undefined,
       sameTime,
       actionable,
-      ...(view.usageLimitLimitedAccount !== undefined
-        ? { limitedAccount: view.usageLimitLimitedAccount }
-        : {})
+      limitedAccount
     },
     t
   )
@@ -279,7 +280,7 @@ export function NativeChatUsageLimitCard({
                 <TooltipTrigger asChild>
                   <span
                     className={
-                      view.usageLimitLimitedAccount === undefined
+                      limitedAccount === undefined
                         ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                         : 'min-w-0 text-chat-foreground-faint tabular-nums'
                     }
@@ -294,7 +295,7 @@ export function NativeChatUsageLimitCard({
             ) : (
               <span
                 className={
-                  view.usageLimitLimitedAccount === undefined
+                  limitedAccount === undefined
                     ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                     : 'min-w-0 text-chat-foreground-faint tabular-nums'
                 }

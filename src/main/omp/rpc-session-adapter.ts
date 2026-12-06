@@ -16,12 +16,9 @@ import { OmpRpcConversationCopies } from './rpc-conversation-copies'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
 
 export class OmpRpcSessionAdapter extends PiRpcSessionAdapter {
-  readonly atRestCommands: StructuredAgentSessionAdapter['atRestCommands']
   private readonly copies: OmpRpcConversationCopies
 
-  constructor(
-    deps: PiRpcSessionAdapterDeps & Pick<StructuredAgentSessionAdapter, 'atRestCommands'>
-  ) {
+  constructor(deps: PiRpcSessionAdapterDeps) {
     const fastOptions = new WeakMap<PiRpcSession['connection'], OmpRpcFastOptions>()
     const rewindConnections = new WeakSet<PiRpcSession['connection']>()
     const rewinds = new WeakMap<PiRpcSession, OmpRpcRewind>()
@@ -107,7 +104,6 @@ export class OmpRpcSessionAdapter extends PiRpcSessionAdapter {
       }
     })
     this.copies = new OmpRpcConversationCopies(deps)
-    this.atRestCommands = deps.atRestCommands
     this.backgroundTaskStops = (sessionId) => {
       const session = this.sessions.get(sessionId)
       return session && !session.connection.closed
