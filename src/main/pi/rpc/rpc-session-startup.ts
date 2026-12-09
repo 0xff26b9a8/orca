@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
@@ -18,10 +19,12 @@ import { piRpcProviderLink, type PiRpcResolvedLaunch } from './launch/rpc-launch
 import { piModelOptionId } from './options/rpc-model-options'
 import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
-import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session'
+import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
 import type { PiHistoryAnchor } from './history/rpc-history-capture'
 import { decodePiHistoryClaim, encodePiHistoryClaim } from './history/rpc-history-journal-view'
+import { reattachKeptPiSession } from './relay/pi-relay-reattach'
+import type { PiRpcSession } from './rpc-session'
 
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
@@ -37,13 +40,27 @@ export class PiRpcSessionStartup {
     private readonly setState: (state: PiRpcState) => void,
     private readonly failedCause: () => Error | undefined,
     private readonly failed: Promise<never>,
-    private readonly prepareObservation: () => (options: AgentSessionOptionsResult) => boolean
+    private readonly prepareObservation: () => (options: AgentSessionOptionsResult) => boolean,
+    private readonly reattachSession?: PiRpcSession,
+    private readonly isCurrent: () => boolean = () => true
   ) {}
 
   async run(
     launch: PiRpcResolvedLaunch,
     signal: AbortSignal
   ): Promise<StructuredAgentSessionProviderOpenResult> {
+    if (this.reattachSession?.relayed?.reattached) {
+      return reattachKeptPiSession(this.reattachSession, this.deps, launch, signal, {
+        setState: this.setState,
+        setHistoryAnchor: (anchor) => {
+          this.historyAnchor = anchor
+        },
+        assertLive: (current) => this.assertLive(current),
+        isCurrent: () => this.isCurrent(),
+        wait: (promise, current) => this.wait(promise, current),
+        notSignedIn: () => this.notSignedIn()
+      })
+    }
     if (this.deps.dialect?.prepare) {
       await this.wait(this.deps.dialect.prepare(this.connection), signal)
     }
@@ -98,6 +115,9 @@ export class PiRpcSessionStartup {
   }
 
   reportAfterOpen(generation: string, opening: AgentSessionOptionsResult['current']): void {
+    if (this.reattachSession?.endedBeforeAcquire) {
+      return
+    }
     void this.readAfterOpen(generation, opening).catch((error: unknown) =>
       this.warn('Pi startup reports failed', 'pi-startup-reports', error)
     )
@@ -113,7 +133,7 @@ export class PiRpcSessionStartup {
     const options = await this.readListing(() => {
       observe = this.prepareObservation()
     })
-    if (options && !this.failedCause() && !this.connection.closed) {
+    if (options && !this.failedCause() && !this.connection.closed && this.isCurrent()) {
       const adopted = observe?.(options) === true
       // What it started on names its config's default once; a later switch teaches nothing.
       const { catalogListing } = withLiveCatalogListing(
@@ -126,6 +146,9 @@ export class PiRpcSessionStartup {
         })
       )
       this.reportOptions(generation, adopted ? options.current : {}, catalogListing)
+    }
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
     }
     await this.readCommands()
   }
@@ -159,7 +182,7 @@ export class PiRpcSessionStartup {
   async readCommands(): Promise<void> {
     try {
       const result = await readPiRpcCommands(this.connection)
-      if (this.failedCause() || this.connection.closed) {
+      if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
         return
       }
       this.commands = result.commands
@@ -169,12 +192,12 @@ export class PiRpcSessionStartup {
     }
   }
 
-  assertLive(signal: AbortSignal): void {
+  assertLive(signal: AbortSignal, allowExited = false): void {
     const failure = this.failedCause()
-    if (failure) {
+    if (failure && !(allowExited && failure instanceof JsonlRpcAgentExitError)) {
       throw failure
     }
-    if (signal.aborted || this.connection.closed) {
+    if (signal.aborted || (!allowExited && this.connection.closed) || !this.isCurrent()) {
       throw new Error('Pi closed while starting')
     }
   }

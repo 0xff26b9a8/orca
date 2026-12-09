@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
+import { storedThreadGoal } from './journal-storage-goal-schema'
 import {
   storedAutomationSaved,
   storedBotStatusNotes,
@@ -145,6 +146,7 @@ const block = lazyZodSchema(() =>
         .optional(),
       failure: storedFailureFact.optional(),
       liveRetryShown: z.literal(true).optional(),
+      ciResultAt: z.number().optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,
@@ -231,7 +233,8 @@ export const storedMessageBody = lazyZodSchema(() =>
       .object({
         cutTurnId: z.string(),
         cutKind: z.enum(['restart', 'usage_limit']),
-        origin: z.array(storedConnectorDelivery)
+        origin: z.array(storedConnectorDelivery),
+        reportConversation: z.object({ source: z.string(), externalId: z.string() }).optional()
       })
       .optional(),
     tookOver: z
@@ -245,17 +248,6 @@ export const storedMessageBody = lazyZodSchema(() =>
     itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
   })
 )
-
-const storedThreadGoal = lazyZodSchema(() => {
-  const [goalSet, goalCleared] = statusBody.shape.threadGoal.unwrap().options[0].options
-  return z.discriminatedUnion('state', [
-    goalSet.extend({
-      // Older OMP adapters persisted the native goal ID; keep it through replay and outcome writes.
-      goal: goalSet.shape.goal.extend({ id: z.string().optional() })
-    }),
-    goalCleared
-  ])
-})
 
 export const storedItemBody = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -301,7 +293,14 @@ export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
-    origin: z.enum(['client', 'host']).optional()
+    origin: z.enum(['client', 'host']).optional(),
+    targetSelection: z
+      .object({
+        agent: z.string(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.string().optional()
+      })
+      .optional()
   })
 )
 

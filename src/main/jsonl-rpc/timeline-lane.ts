@@ -20,6 +20,7 @@ export type JsonlRpcTimelineLaneDeps = {
   sessionId: string
   agent: string
   generation: string
+  requestGeneration?: string
   namespace: string
   pauseReading: () => void
   resumeReading: () => void
@@ -67,6 +68,14 @@ export class JsonlRpcTimelineLane {
 
   forgetCommand(turnId: string): void {
     this.assembler.forgetCommand(turnId)
+  }
+
+  adoptTurn(turn: string, userItemId: string, startedAt: number): boolean {
+    this.retry()
+    if (this.ended || this.sealed || this.held.length > 0) {
+      return false
+    }
+    return this.assembler.adoptTurn(turn, userItemId, startedAt)
   }
 
   childWork(evidence: AgentChildWorkEvidence[]): void {
@@ -197,7 +206,7 @@ export class JsonlRpcTimelineLane {
   isRequestRow(itemId: string, key: string): boolean {
     const row = parseAgentJournalItemKey(itemId)
     const expected = this.identity.request({
-      generation: this.deps.generation,
+      generation: this.deps.requestGeneration ?? this.deps.generation,
       key,
       incarnation: 1
     })

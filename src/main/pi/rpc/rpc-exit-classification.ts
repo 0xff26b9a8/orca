@@ -15,14 +15,15 @@ import {
   withProviderSpawnAbsence
 } from '../../provider-process/provider-executable-missing'
 import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
-import type { PiRpcConnection } from './rpc-session'
+import type { PiRpcConnection, PiRpcSession } from './rpc-session'
+import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   providerOutcomeLost,
   withLostProviderOutcome
 } from '../../provider-process/provider-process-exit-status'
 
 /** How an unexpected Pi exit reads; a Pi that never ran names its missing CLI or folder. */
-export function piExitFailure(error: Error, cause: Error): SubmissionRejectionFact {
+function piExitFailure(error: Error, cause: Error): SubmissionRejectionFact {
   if (providerOutcomeLost(error) || providerOutcomeLost(cause)) {
     return agentSessionFailureFact('hostFault')
   }
@@ -37,6 +38,32 @@ export function piExitFailure(error: Error, cause: Error): SubmissionRejectionFa
         ? providerDiagnostic(cause.message, 'person')
         : undefined)
   })
+}
+
+export function piSessionExitEvent(
+  session: Pick<
+    PiRpcSession,
+    'input' | 'connection' | 'generation' | 'requestedClose' | 'endedBeforeAcquire'
+  >,
+  observedAt: number,
+  error: Error,
+  cause: Error
+): StructuredAgentSessionLifecycleEvent {
+  const { connection, input } = session
+  return {
+    type: 'ended',
+    ...(session.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
+    ...(connection.lastCloseResult?.killDelivered && connection.rootVerdict !== 'exited'
+      ? { deathEvidenceKind: 'kill-delivered' as const }
+      : {}),
+    sessionId: input.identity.sessionId,
+    fence: input.fence,
+    acquisitionGeneration: session.generation,
+    observedAt,
+    cause: session.requestedClose ? 'requested-close' : 'unexpected-exit',
+    reason: cause.message,
+    failure: piExitFailure(error, cause)
+  }
 }
 
 /** What a failed Pi start throws once its close settled; null while the root's exit is unproven. */

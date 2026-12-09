@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { PiRpcDialogCallbacks } from '../pi/rpc/rpc-dialog-callbacks'
+import type { PiRpcDialogs } from '../pi/rpc/rpc-session-contracts'
 import {
   piRpcDialogPresentation,
   type PiRpcDialogPresentation
@@ -161,11 +162,12 @@ export function createOmpRpcDialogs(
   lane: JsonlRpcTimelineLane,
   send: (frame: JsonlRpcRecord) => Promise<void>,
   fail: (error: Error) => void
-): Pick<PiRpcDialogCallbacks, 'receive' | 'respond' | 'cancelAll' | 'close' | 'backgroundWork'> {
+): PiRpcDialogs {
   let notice = 0
   const groups = new OmpRpcAskGroups(ompRpcDialogPresentation, send)
   const checkboxes = new OmpRpcCheckboxDialogs(groups.reply)
   const callbacks = new PiRpcDialogCallbacks(lane, checkboxes.reply, fail, null, undefined, {
+    agentName: 'OMP',
     present: groups.presentation,
     receive: (frame, callbacks) => {
       if (frame.method === 'cancel' && typeof frame.targetId === 'string') {
@@ -244,6 +246,11 @@ export function createOmpRpcDialogs(
   })
   return {
     backgroundWork: callbacks.backgroundWork,
+    get hasPending() {
+      return callbacks.hasPending
+    },
+    liveSubagents: () => callbacks.liveSubagents(),
+    liveCommands: () => callbacks.liveCommands(),
     close: () => {
       callbacks.close()
       groups.clear()

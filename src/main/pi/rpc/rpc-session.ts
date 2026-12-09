@@ -1,4 +1,4 @@
-import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
+import type { PiRpcConnection, PiRpcDialogs, PiRpcSessionDeps } from './rpc-session-contracts'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { withStructuredHistoryInvocation } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type {
@@ -9,7 +9,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { ReaderPauseHolds } from '../../jsonl-rpc/reader-pause-holds'
 import { JsonlRpcAgentConnection } from '../../jsonl-rpc/agent-connection'
-import { piExitFailure } from './rpc-exit-classification'
+import { piSessionExitEvent } from './rpc-exit-classification'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
@@ -27,6 +27,9 @@ import { PiRpcSessionStartup } from './rpc-session-startup'
 import { PiHistoryCapture } from './history/rpc-history-capture'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { closeFailedPiSession, drainPiExitTimeline } from './rpc-failure-cleanup'
+import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
+import type { PiRelayedProcess } from './relay/pi-relay-launch'
+import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
@@ -36,10 +39,7 @@ export class PiRpcSession {
   readonly lane: JsonlRpcTimelineLane
   readonly turns: PiRpcTurns
   private readonly joinedTurns: PiRpcJoinedTurns
-  readonly dialogs: Pick<
-    PiRpcDialogCallbacks,
-    'receive' | 'respond' | 'cancelAll' | 'close' | 'backgroundWork'
-  >
+  readonly dialogs: PiRpcDialogs
   readonly selected = new Map<string, string>()
   /** Hold sends from handover through settlement. */
   readonly heldSends = new Set<string>()
@@ -64,6 +64,8 @@ export class PiRpcSession {
   private releaseAfterExit?: () => void
   private readonly reading = new ReaderPauseHolds<'lane' | 'journal'>(() => this.connection)
   private unbindReadingControl?: () => void
+  private readonly probeDirectory: string | null
+  readonly endedBeforeAcquire: boolean
 
   get shrinksImages(): boolean {
     return this.resolvedLaunch.shrinksImages === true
@@ -75,8 +77,9 @@ export class PiRpcSession {
     launch: ProviderProcessLaunch,
     private readonly deps: PiRpcSessionDeps,
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
-    /** A new Pi session starts on its config's model; a resumed or forked one keeps its own. */
-    readonly resolvesConfig = false
+    readonly resolvesConfig = false,
+    readonly relayed?: PiRelayedProcess,
+    private readonly isCurrentSession: () => boolean = () => true
   ) {
     this.agentName = tuiAgentDisplayName(deps.dialect?.agent ?? 'pi') ?? 'Pi'
     void this.startupFailure.promise.catch(() => {})
@@ -84,11 +87,16 @@ export class PiRpcSession {
     if (!sink) {
       throw new Error('Pi structured chat requires the shared timeline sink')
     }
+    this.endedBeforeAcquire = relayed?.reattached === true && relayed.agentExited
+    this.probeDirectory = relayed
+      ? relayed.probeDirectory
+      : (resolvedLaunch.backgroundWork?.directory ?? null)
     this.lane = new JsonlRpcTimelineLane({
       sink,
       sessionId: input.identity.sessionId,
       agent: deps.dialect?.agent ?? 'pi',
       generation,
+      ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
       namespace: input.identity.sessionId,
       ...this.reading.control('lane'),
       onFailed: (reason) => this.fail(new Error(reason)),
@@ -104,6 +112,8 @@ export class PiRpcSession {
       correlatedPrompts: deps.dialect?.correlatedPrompts,
       lane: this.lane,
       generation,
+      reattached: relayed?.reattached === true,
+      endedReplay: relayed?.agentExited === true,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
@@ -127,11 +137,12 @@ export class PiRpcSession {
       this.lane,
       (frame) => this.connection.send(frame),
       (error) => this.fail(error),
-      resolvedLaunch.backgroundWork?.directory ?? null,
+      this.probeDirectory,
       (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
     )
     this.connection = (
-      deps.openConnection ?? ((spec, handlers) => new JsonlRpcAgentConnection(spec, handlers))
+      deps.openConnection ??
+      ((spec, handlers) => new JsonlRpcAgentConnection(relayed?.managed ?? spec, handlers))
     )(launch, {
       peer: PI_RPC_PEER_OPTIONS,
       onRecord: (frame) => {
@@ -158,6 +169,9 @@ export class PiRpcSession {
           .finally(() => this.releaseAfterExit?.())
       }
     })
+    if (relayed?.reattached && this.connection.requestIdPrefix) {
+      relayed.setReplyPrefix(this.connection.requestIdPrefix)
+    }
     this.startup = new PiRpcSessionStartup(
       input,
       this.connection,
@@ -169,7 +183,9 @@ export class PiRpcSession {
       },
       () => this.failure,
       this.startupFailure.promise,
-      () => this.optionObservations.prepare()
+      () => this.optionObservations.prepare(),
+      relayed ? this : undefined,
+      this.isCurrentSession
     )
   }
 
@@ -195,7 +211,7 @@ export class PiRpcSession {
     const result = await withStructuredHistoryInvocation(this, signal, (current) =>
       this.startup.run(this.resolvedLaunch, current)
     )
-    this.startup.assertLive(signal)
+    this.startup.assertLive(signal, this.endedBeforeAcquire)
     // Startup replies stay readable; journal pressure paces only later output.
     if (!this.publishedExit) {
       this.unbindReadingControl = this.input.events?.bindReadingControl?.(
@@ -224,7 +240,9 @@ export class PiRpcSession {
   async close(requested = true): ReturnType<PiRpcConnection['close']> {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
-    this.dialogs.cancelAll()
+    if (!piSessionKeptForQuit(this)) {
+      this.dialogs.cancelAll()
+    }
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {
       await this.exit(new Error('Pi writer killed'))
@@ -276,6 +294,7 @@ export class PiRpcSession {
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     const cause = (this.failure ??= error)
     this.dialogs.close()
+    trackPiProbeFolder(this.probeDirectory, false)
     this.turns.end()
     // The lane is sealed once finalized, so the end event travels with the final transfer.
     this.lane.finalize({
@@ -286,19 +305,7 @@ export class PiRpcSession {
       // Final transfer must not treat an already received backlog as startup work.
       this.unbindReadingControl?.()
     })
-    this.deps.onLifecycle({
-      type: 'ended',
-      ...(this.connection.lastCloseResult?.killDelivered && this.connection.rootVerdict !== 'exited'
-        ? { deathEvidenceKind: 'kill-delivered' as const }
-        : {}),
-      sessionId: this.input.identity.sessionId,
-      fence: this.input.fence,
-      acquisitionGeneration: this.generation,
-      observedAt,
-      cause: this.requestedClose ? 'requested-close' : 'unexpected-exit',
-      reason: cause.message,
-      failure: piExitFailure(error, cause)
-    })
+    this.deps.onLifecycle(piSessionExitEvent(this, observedAt, error, cause))
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {
