@@ -134,7 +134,12 @@ const storedConnectorDelivery = lazyZodSchema(() =>
     account: z.string(),
     conversation: z.object({ source: z.string(), externalId: z.string() }),
     deliveryId: z.string(),
-    carried: z.array(z.string()).optional()
+    carried: z.array(z.string()).optional(),
+    directedSlack: z
+      .array(
+        z.object({ deliveryId: z.string(), messageRef: z.string().min(1).max(2048).optional() })
+      )
+      .optional()
   })
 )
 
@@ -274,14 +279,6 @@ export const storedItemBody = lazyZodSchema(() =>
     waitEndedBody.extend(storedWaitEnded),
     automationRunNotStartedBody.extend(storedAutomationRunNotStarted),
     botItemNoteBody.extend(storedBotItemNote)
-  ])
-)
-
-export const storedProviderHandle = lazyZodSchema(() =>
-  z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('codex'), threadId: z.string() }),
-    z.object({ kind: z.literal('claude'), sessionId: z.string(), leafUuid: z.string().nullable() }),
-    z.object({ kind: z.literal('opaque'), agent: z.string(), value: z.string() })
   ])
 )
 

@@ -11,6 +11,11 @@ export type StructuredAgentListedSelection = (
   listed: readonly Pick<AgentSessionModelOption, 'id' | 'efforts'>[]
 ) => Record<string, string> | null
 
+export type StructuredAgentSwitchedEffort = (
+  recorded: string,
+  row: Pick<AgentSessionModelOption, 'efforts' | 'effortsKnown' | 'levelVariants'>
+) => string | undefined
+
 export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   /** Older handle namespaces this adapter can resolve; new handles still use handleTransport. */
   legacyHandleTransports?: readonly AgentSessionProviderTransport[]
@@ -35,6 +40,10 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
     effortDefaultsToModel: boolean
     /** Saved options as the chat's listing names them; null when it names them as saved. */
     listedSelection?: StructuredAgentListedSelection
+    /** The model a resume cursor names; cold resume restores it. */
+    recordedModel?: (cursor: string | undefined) => string | undefined
+    /** The level a chat runs once it leaves the recorded model for another listed row. */
+    switchedEffort?: StructuredAgentSwitchedEffort
   }
 }
 

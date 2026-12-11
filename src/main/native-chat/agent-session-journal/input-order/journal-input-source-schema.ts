@@ -8,9 +8,9 @@ import { AgentSessionExecutionOptionsSchema } from '../../../../shared/agent-ses
 import {
   storedItem,
   storedMessageBody,
-  storedProviderHandle,
   storedSubmission
 } from '../durable-rows/journal-storage-schema'
+import { storedProviderHandle } from '../durable-rows/journal-storage-provider-handle-schema'
 import { strictStorage } from '../durable-rows/journal-storage-strict'
 import type {
   AgentJournalRenderItem,

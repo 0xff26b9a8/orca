@@ -5,12 +5,8 @@ import {
   AgentJournalTurnScopeSchema
 } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
 import type { JournalRow } from './journal-row-schema'
-import {
-  storedFailureFact,
-  storedItemBody,
-  storedMessageBody,
-  storedProviderHandle
-} from './journal-storage-schema'
+import { storedFailureFact, storedItemBody, storedMessageBody } from './journal-storage-schema'
+import { storedProviderHandle } from './journal-storage-provider-handle-schema'
 import {
   storageVerdict,
   strictStorage,

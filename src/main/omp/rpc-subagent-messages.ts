@@ -63,7 +63,7 @@ export class OmpRpcSubagentMessages {
     const event = payload.event
     let events: ProviderTimelineEvent[] = []
     if (['message_start', 'message_update', 'message_end'].includes(event.type)) {
-      events = run.messages.message(event, Date.now())
+      events = run.messages.message(event, Date.now()).events
     } else if (
       ['tool_execution_start', 'tool_execution_update', 'tool_execution_end'].includes(event.type)
     ) {
@@ -88,7 +88,7 @@ export class OmpRpcSubagentMessages {
     const events = run.messages.message(
       { type: 'message_end', message: { role: 'assistant', content: [] } },
       Date.now()
-    )
+    ).events
     for (const [toolCallId, toolName] of run.tools) {
       events.push(
         ...run.messages.tool({

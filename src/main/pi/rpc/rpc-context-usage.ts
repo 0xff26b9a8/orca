@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcUsageSchema } from './rpc-protocol'
 import type { PiRpcModel } from './options/rpc-model-schema'
+import type { PiRpcTurnDeps } from './rpc-session-contracts'
 
 const statsSchema = lazyZodSchema(() =>
   z.object({
@@ -109,4 +110,22 @@ export class PiRpcContextUsage {
       }
     ]
   }
+}
+
+export function refreshPiRpcContextUsage(
+  deps: Pick<PiRpcTurnDeps, 'endedReplay' | 'request' | 'lane' | 'diagnostic'>,
+  context: PiRpcContextUsage,
+  isCurrent: () => boolean
+): void {
+  if (deps.endedReplay) {
+    return
+  }
+  void deps
+    .request('get_session_stats')
+    .then((value) => {
+      if (isCurrent()) {
+        deps.lane.apply(context.stats(value, Date.now()))
+      }
+    })
+    .catch((error: unknown) => deps.diagnostic?.(error))
 }

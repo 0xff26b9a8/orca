@@ -92,6 +92,8 @@ export function piHistoryEntryIdentity(
   return { provider: 'legacy', agent, sessionId: sessionFile, recordId: entryId }
 }
 
+const PI_IMPORT_TURN_BUDGET_MS = 8
+
 /** Stage all outside rows before writing; exclude journaled entries so prior imports cannot veto newer ones. */
 export async function createPiHistoryImportPlan(input: {
   agent?: string
@@ -102,6 +104,7 @@ export async function createPiHistoryImportPlan(input: {
   rewound: boolean
   divider: boolean
   check: () => void
+  yieldTurn: () => Promise<void>
 }): Promise<HistoryCatchUpPlan | null> {
   const batch = createHistoryCatchUpBatch()
   // Alias writers (provider echoes, accepted-send provider ids, context replacement, imports) map a
@@ -119,7 +122,13 @@ export async function createPiHistoryImportPlan(input: {
     input.check()
   }
   const entryIds: string[] = []
+  let turnStartedAt = performance.now()
   for (const entry of input.path) {
+    // Yield on a time budget: a long import never holds main, and a busy loop adds few turns to open.
+    if (performance.now() - turnStartedAt >= PI_IMPORT_TURN_BUDGET_MS) {
+      await input.yieldTurn()
+      turnStartedAt = performance.now()
+    }
     input.check()
     const identity = piHistoryEntryIdentity(input.sessionFile, entry.id, input.agent)
     if (saved.has(agentJournalItemKey(identity))) {

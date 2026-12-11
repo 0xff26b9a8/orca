@@ -1,4 +1,4 @@
-import type { StructuredAgentSessionChildExitContext } from './structured-agent-session-child-exit'
+import type { StructuredAgentSessionChildExitContext } from './structured-agent-session-child-exit-context'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartFailureCause } from '../startup/structured-agent-session-failure-text'
 import type { StructuredAgentSessionChildEndCause } from './structured-agent-session-stop-cause'

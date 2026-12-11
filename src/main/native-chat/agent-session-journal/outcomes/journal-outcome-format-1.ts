@@ -11,9 +11,9 @@ import {
   storedFailureFact,
   storedItem,
   storedMessageBody,
-  storedProviderHandle,
   storedSubmission
 } from '../durable-rows/journal-storage-schema'
+import { storedProviderHandle } from '../durable-rows/journal-storage-provider-handle-schema'
 import {
   storageVerdict,
   strictStorage,

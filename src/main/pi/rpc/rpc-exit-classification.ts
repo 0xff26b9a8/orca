@@ -15,12 +15,45 @@ import {
   withProviderSpawnAbsence
 } from '../../provider-process/provider-executable-missing'
 import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
+import type { AgentSessionCloseObserver } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import type { PiRpcConnection, PiRpcSession } from './rpc-session'
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   providerOutcomeLost,
   withLostProviderOutcome
 } from '../../provider-process/provider-process-exit-status'
+
+export async function closePiRpcSession(
+  session: PiRpcSession | undefined,
+  requested: boolean,
+  observeClose?: AgentSessionCloseObserver
+): Promise<boolean> {
+  if (!session) {
+    return true
+  }
+  const result = await session.close(requested)
+  if (session.connection.outcomeLost) {
+    observeClose?.({ outcomeLost: true })
+  }
+  if (result.root !== 'exited' && !result.killDelivered) {
+    return false
+  }
+  if (result.root !== 'exited' || result.tree !== 'exited') {
+    throw new AgentSessionAcquisitionRootExitObservedError(
+      new Error('Pi writer stopped without descendant exit proof'),
+      result.root === 'exited' ? 'exit-observed' : 'kill-delivered'
+    )
+  }
+  return true
+}
+
+export function piExitOutcomeLost(
+  connection: Pick<PiRpcConnection, 'outcomeLost'>,
+  error: Error,
+  cause: Error
+): boolean {
+  return Boolean(connection.outcomeLost || providerOutcomeLost(error) || providerOutcomeLost(cause))
+}
 
 /** How an unexpected Pi exit reads; a Pi that never ran names its missing CLI or folder. */
 function piExitFailure(error: Error, cause: Error): SubmissionRejectionFact {
@@ -56,6 +89,7 @@ export function piSessionExitEvent(
     ...(connection.lastCloseResult?.killDelivered && connection.rootVerdict !== 'exited'
       ? { deathEvidenceKind: 'kill-delivered' as const }
       : {}),
+    ...(piExitOutcomeLost(connection, error, cause) ? { outcomeLost: true as const } : {}),
     sessionId: input.identity.sessionId,
     fence: input.fence,
     acquisitionGeneration: session.generation,
