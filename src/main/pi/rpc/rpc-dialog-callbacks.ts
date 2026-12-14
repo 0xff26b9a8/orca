@@ -1,4 +1,5 @@
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { HOST_COPY } from '../../../shared/host-copy/host-copy'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   AgentSessionPromptAnswerRejectedError,
@@ -169,7 +170,9 @@ export class PiRpcDialogCallbacks {
           body: {
             kind: 'status',
             tone: 'warning',
-            text: `${this.dialect?.agentName ?? 'Pi'} requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.`
+            text: this.dialect?.agentName
+              ? `${this.dialect.agentName} requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.`
+              : HOST_COPY.piDialogTooLarge
           }
         }
       ])

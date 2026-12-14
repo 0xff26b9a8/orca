@@ -84,6 +84,7 @@ function decodeOmpRecord(
   const role = extractString(message.role)
 
   if (role === 'toolResult') {
+    const callId = extractString(message.toolCallId)
     return {
       id,
       role: 'tool',
@@ -95,6 +96,7 @@ function decodeOmpRecord(
         {
           type: 'tool-result',
           output: toolResultOutput(message.content),
+          ...(callId ? { callId } : {}),
           ...(message.isError === true ? { isError: true } : {})
         },
         ...inlineToolResultImages(message.content),
@@ -303,7 +305,7 @@ function ompContentBlock(record: Record<string, unknown> | null): NativeChatBloc
     case 'toolCall': {
       const name = extractString(record.name) ?? 'tool'
       const input = name === 'todo' ? ompTodoInputPlan(record.arguments) : null
-      const callId = input ? extractString(record.id) : null
+      const callId = extractString(record.id)
       return {
         type: 'tool-call',
         name: input ? 'update_plan' : name,
