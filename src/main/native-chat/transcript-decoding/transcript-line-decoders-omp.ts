@@ -19,6 +19,7 @@ import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session
 import { ompHistoricalEditBlocks } from '../../omp/rpc-edit-results'
 import { ompHistoricalTodoBlocks, ompTodoInputPlan } from '../../omp/rpc-todo'
 import { ompBackgroundNoticeBlocks } from '../../omp/rpc-background-notice'
+import { ompIncomingIrcBlock } from '../../omp/rpc-irc-notice'
 import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
 
 const OMP_TODO_REMINDER_PREFIX =
@@ -133,12 +134,10 @@ function decodeOmpRecord(
   }
 
   // Pre-v3 custom/hookMessage rows use the same display gate as current custom_message rows.
-  if ((role === 'custom' || role === 'hookMessage') && message.display !== true) {
-    return null
-  }
   const blocks =
-    ((role === 'custom' || role === 'hookMessage') && ompBackgroundNoticeBlocks(message)) ||
-    ompContentBlocks(message.content)
+    role === 'custom' || role === 'hookMessage'
+      ? displayedCustomMessageBlocks(message)
+      : ompContentBlocks(message.content)
   if (blocks.length === 0) {
     // Empty aborted messages still need interruption status; preserve any partial content otherwise.
     return role === 'assistant' && message.stopReason === 'aborted'
@@ -243,9 +242,11 @@ function ompFileMentionPaths(files: unknown): string[] {
 
 /** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
 export function displayedCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
-  return record.display === true
-    ? (ompBackgroundNoticeBlocks(record) ?? ompCustomMessageBlocks(record))
-    : []
+  if (record.display !== true) {
+    return []
+  }
+  const irc = ompIncomingIrcBlock(record)
+  return irc ? [irc] : (ompBackgroundNoticeBlocks(record) ?? ompCustomMessageBlocks(record))
 }
 
 function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
