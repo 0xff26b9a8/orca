@@ -18,12 +18,36 @@ import { agentSessionCompactionRow } from '../../../shared/agent-session/convers
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import { ompHistoricalEditBlocks } from '../../omp/rpc-edit-results'
 import { ompHistoricalTodoBlocks, ompTodoInputPlan } from '../../omp/rpc-todo'
+import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+
+const OMP_TODO_REMINDER_PREFIX =
+  /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
 
 export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
+  return decodeOmpRecord(parseJsonObject(line), fallbackId)
+}
+
+/** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
+export function decodeOmpChatTranscriptLine(
+  line: string,
+  fallbackId: string
+): NativeChatMessage | null {
   const record = parseJsonObject(line)
+  const row = decodeOmpRecord(record, fallbackId)
+  return row &&
+    asRecord(record?.message)?.role === 'developer' &&
+    isOmpTodoReminderBlocks(row.blocks)
+    ? { ...row, blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }] }
+    : row
+}
+
+function decodeOmpRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string
+): NativeChatMessage | null {
   if (
     !record ||
     (record.type !== 'message' && record.type !== 'custom_message' && record.type !== 'compaction')
@@ -135,6 +159,10 @@ export function decodeOmpTranscriptLine(
     }
   }
   return { id, role: role === 'user' ? 'user' : 'system', blocks, timestamp, source: 'transcript' }
+}
+
+function isOmpTodoReminderBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  return blocks.some((block) => block.type === 'text' && OMP_TODO_REMINDER_PREFIX.test(block.text))
 }
 
 function ompServing(

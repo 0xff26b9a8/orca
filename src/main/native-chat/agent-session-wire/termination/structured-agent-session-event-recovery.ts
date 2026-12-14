@@ -17,12 +17,10 @@ import type { StructuredAgentSessionSinkBarrier } from '../journal-ingress/struc
 import { settleStructuredAgentSessionOptionsReported } from '../startup/structured-agent-session-provider-started'
 import {
   endExitedStructuredAgentSessionChildUnderSerialize,
-  settleStructuredAgentSessionChildExit
+  settleStructuredAgentSessionChildExit,
+  type StructuredAgentSessionChildExitContext,
+  type StructuredAgentSessionGenerationEnded
 } from './structured-agent-session-child-exit'
-import type {
-  StructuredAgentSessionChildExitContext,
-  StructuredAgentSessionGenerationEnded
-} from './structured-agent-session-child-exit-context'
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-agent-session-host-runtime-state'
 import {
@@ -90,7 +88,7 @@ export class StructuredAgentSessionEventRecovery {
         runtimeState,
         acknowledgeRelease: (sessionId) => deps.adapter.acknowledgeSessionRelease?.(sessionId)
       },
-      abortBound: (sessionId) => runtimeState.acquireAborts.abortBound(sessionId),
+      abortBound: (sessionId, failure) => runtimeState.acquireAborts.abortBound(sessionId, failure),
       ...(deps.onChildEnded ? { onChildEnded: deps.onChildEnded } : {})
     }
   }

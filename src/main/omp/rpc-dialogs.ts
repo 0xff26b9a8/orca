@@ -270,8 +270,8 @@ export function createOmpRpcDialogs(
         throw error
       }
     },
-    cancelAll: () => {
-      callbacks.cancelAll()
+    cancelAll: (cause) => {
+      callbacks.cancelAll(cause)
       groups.clear()
       checkboxes.clear()
     }

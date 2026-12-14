@@ -28,6 +28,23 @@ type TurnRowView = Pick<JournalTimelineView, 'itemBody' | 'newestTurn' | 'contex
 
 export type AgentJournalTurnRowTarget = { identity: AgentJournalItemIdentity } | { newest: true }
 
+export type AgentJournalTurnClaim = {
+  identity: AgentJournalItemIdentity
+  providerTurnId: string
+  /** Late native echoes may identify an already settled turn. */
+  onlyIfMissing?: true
+}
+
+export function resolveAgentJournalTurnClaim(
+  view: Pick<TurnRowView, 'itemBody'>,
+  { identity, providerTurnId, onlyIfMissing }: AgentJournalTurnClaim
+): { identity: AgentJournalItemIdentity; body: AgentJournalTurnItem } | null {
+  const body = view.itemBody(agentJournalItemKey(identity))
+  return body?.kind === 'turn' && (onlyIfMissing ? !body.providerTurnId : body.state === 'running')
+    ? { identity, body: { ...body, providerTurnId } }
+    : null
+}
+
 export type AgentJournalTurnRowWrite = {
   /** Lifecycle writers own all lifecycle fields. */
   lifecycle?: AgentJournalTurnItem

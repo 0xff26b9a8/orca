@@ -20,6 +20,7 @@ import {
   settleStructuredAgentSessionLeftovers,
   type StructuredAgentSessionExitSettlement
 } from './structured-agent-session-leftover-settlement'
+import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 import {
   captureUnfinishedStructuredAgentSessionWork,
   unfinishedStructuredAgentSessionWorkWasInterrupted
@@ -27,10 +28,15 @@ import {
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import { structuredAgentSessionEndedEventExit } from './structured-agent-session-child-exit-record'
 import { logExitFailure, logProviderChildExit } from './structured-agent-session-provider-exit-log'
-
 import type {
   StructuredAgentSessionChildExitContext,
   StructuredAgentSessionChildExitSession
+} from './structured-agent-session-child-exit-context'
+
+export type {
+  StructuredAgentSessionChildExitContext,
+  StructuredAgentSessionChildExitSession,
+  StructuredAgentSessionGenerationEnded
 } from './structured-agent-session-child-exit-context'
 
 export function settleStructuredAgentSessionChildExit<
@@ -86,9 +92,13 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   // Host phase classifies startup failure even if adapters omit the flag. A starting child's
   // exit cancels nothing: the start's owner gives its outcome from the adapter's answer.
   const exitedDuringStartup = child.phase === 'starting'
-  if (!exitedDuringStartup && !expected) {
-    context.abortBound?.(sessionId)
-  }
+  const abortedBoundHandover =
+    !exitedDuringStartup &&
+    !expected &&
+    context.abortBound?.(sessionId, failure) === true &&
+    [...structuredAgentSessionHandingOver(session.journal).values()].some(
+      (entry) => entry.input !== undefined && entry.input.unadmitted !== true
+    )
   // Personal Stop cancels startup; host Stop fails it; preserve the close initiator.
   const startClose = expected && exitedDuringStartup ? close?.cause : undefined
   const startFailure = expected
@@ -217,6 +227,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       // Failed starts need explicit wording because no response can carry the reason.
       showUnexpectedExitOutcome:
         startFailed ||
+        abortedBoundHandover ||
         (!expected &&
           unfinishedStructuredAgentSessionWorkWasInterrupted(
             unfinishedWork,

@@ -11,9 +11,9 @@ import {
   storedFailureFact,
   storedItem,
   storedMessageBody,
+  storedProviderHandle,
   storedSubmission
 } from '../durable-rows/journal-storage-schema'
-import { storedProviderHandle } from '../durable-rows/journal-storage-provider-handle-schema'
 import {
   storageVerdict,
   strictStorage,
@@ -285,7 +285,11 @@ type StoredIn<F> = F extends 'items'
       : never
 type Marks = State['queuePauseMarks']
 // Live Stop settlement is never stored (durableQueuePauseMarks).
-type StoredMarks = Omit<Marks, 'latestStop' | 'manualStop'> & {
+// The cause split lives only in the domain database; importing these layouts writes their marks as held.
+type StoredMarks = Omit<
+  Marks,
+  'latestStop' | 'manualStop' | 'heldSequence' | 'restartReleasedSequence'
+> & {
   latestStop: { sequence: number; event: JournalStopEvent } | null
 }
 type Scalars = z.output<typeof outcomeFormat1StoredScalars>

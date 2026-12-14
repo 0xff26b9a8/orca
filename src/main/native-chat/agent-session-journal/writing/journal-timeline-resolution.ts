@@ -27,7 +27,9 @@ import {
   type ProviderTimelineRequest
 } from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import {
+  resolveAgentJournalTurnClaim,
   resolveAgentJournalTurnRowWrite,
+  type AgentJournalTurnClaim,
   type AgentJournalTurnRowTarget,
   type AgentJournalTurnRowWrite
 } from '../../agent-session-timeline/agent-journal-turn-row-revision'
@@ -59,6 +61,8 @@ type TimelineItemResolution =
       keepsSavedCall?: true
     }
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
+  /** Written only over its own row still there: a late addition that a rewind since may have cut. */
+  | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */
   | {
       kind: 'literal-if-absent'
@@ -81,14 +85,7 @@ type TimelineItemResolution =
       message: { userItemId: string; requestedAt: number }
     }
   | { kind: 'turn-row'; target: AgentJournalTurnRowTarget; write: AgentJournalTurnRowWrite }
-  /** Record the provider's turn on a still-running host command turn. */
-  | {
-      kind: 'turn-claim'
-      identity: AgentJournalItemIdentity
-      providerTurnId: string
-      /** Late native echoes may identify an already settled turn. */
-      onlyIfMissing?: true
-    }
+  | ({ kind: 'turn-claim' } & AgentJournalTurnClaim)
   | {
       kind: 'turn-failure'
       identity: AgentJournalItemIdentity
@@ -164,6 +161,8 @@ function resolveTimelineItem(
   switch (resolution.kind) {
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
+    case 'literal-if-present':
+      return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
     case 'literal-if-absent':
       return view.item(resolution.absentItemId)
         ? nothing
@@ -201,16 +200,8 @@ function resolveTimelineItem(
       return resolved(
         resolveAgentJournalTurnRowWrite(view, resolution.target, resolution.write, reservedBytes)
       )
-    case 'turn-claim': {
-      const body = view.itemBody(agentJournalItemKey(resolution.identity))
-      return body?.kind === 'turn' &&
-        (resolution.onlyIfMissing ? !body.providerTurnId : body.state === 'running')
-        ? resolved({
-            identity: resolution.identity,
-            body: { ...body, providerTurnId: resolution.providerTurnId }
-          })
-        : nothing
-    }
+    case 'turn-claim':
+      return resolved(resolveAgentJournalTurnClaim(view, resolution))
     case 'background-task': {
       const identity = resolveClaudeBackgroundTaskIdentity(
         view.withKeyPrefix,
@@ -273,13 +264,17 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
     return resolution
   }
   const output = body.output ?? saved.output
+  // Its name is a fallback, but a given input stands.
+  const input = body.input ?? saved.input
   const images = body.outputImagePaths ?? saved.outputImagePaths
+  const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
     ...body,
     name: saved.name,
-    input: body.input ?? saved.input,
+    input,
     ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {})
+    ...(images ? { outputImagePaths: images } : {}),
+    ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }
 }
