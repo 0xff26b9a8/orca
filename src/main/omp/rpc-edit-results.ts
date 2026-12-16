@@ -6,6 +6,7 @@ import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { journalPayload } from '../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { isOmpResourceTarget } from '../../shared/omp-resource-target'
 
 const editSchema = lazyZodSchema(() =>
   z.object({
@@ -14,7 +15,9 @@ const editSchema = lazyZodSchema(() =>
     oldText: z.string().optional(),
     newText: z.string().optional(),
     op: z.string().optional(),
-    sourcePath: z.string().optional()
+    sourcePath: z.string().optional(),
+    resolvedPath: z.string().min(1).optional(),
+    touchesNoFiles: z.boolean().optional()
   })
 )
 
@@ -29,7 +32,7 @@ export function ompResolvedEdits(
   }
   const edits: { path: string; patch: string }[] = []
   for (const result of ompNativeToolResults(root.data, toolName)) {
-    if (returnedOnly && !result.returned) {
+    if ((returnedOnly && !result.returned) || result.details.touchesNoFiles === true) {
       continue
     }
     if (result.toolName !== 'edit' && !result.returned) {
@@ -44,11 +47,15 @@ export function ompResolvedEdits(
         continue
       }
       const file = parsed.data
+      const path = isOmpResourceTarget(file.path) ? file.resolvedPath : file.path
+      if (file.touchesNoFiles || !path || isOmpResourceTarget(path)) {
+        continue
+      }
       const oldText = file.oldText ?? (file.op === 'create' ? '' : undefined)
       const newText = file.newText ?? (file.op === 'delete' ? '' : undefined)
       let patch =
         oldText !== undefined && newText !== undefined
-          ? boundedDiffPatch(file.path, oldText, newText)
+          ? boundedDiffPatch(path, oldText, newText)
           : /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/m.test(file.diff)
             ? file.diff
             : undefined
@@ -57,11 +64,15 @@ export function ompResolvedEdits(
           patch = patch.replace(/^---[^\n]*/m, '--- /dev/null')
         } else if (file.op === 'delete') {
           patch = patch.replace(/^\+\+\+[^\n]*/m, '+++ /dev/null')
-        } else if (file.sourcePath && file.sourcePath !== file.path) {
+        } else if (
+          file.sourcePath &&
+          file.sourcePath !== path &&
+          !isOmpResourceTarget(file.sourcePath)
+        ) {
           const renamed = patch.replace(/^---[^\n]*/m, () => `--- ${file.sourcePath}`)
-          patch = `diff --git a/${file.sourcePath} b/${file.path}\n${renamed}`
+          patch = `diff --git a/${file.sourcePath} b/${path}\n${renamed}`
         }
-        edits.push({ path: file.path, patch })
+        edits.push({ path, patch })
       }
     }
   }

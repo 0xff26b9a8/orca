@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isOmpResourceTarget } from '../../../shared/omp-resource-target'
 import type { AgentJournalDiffItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
@@ -9,6 +10,14 @@ const fileInputSchema = lazyZodSchema(() =>
 )
 const editResultSchema = lazyZodSchema(() =>
   z.object({ details: z.object({ patch: z.string().min(1) }) })
+)
+const fileResultSchema = lazyZodSchema(() =>
+  z.object({
+    details: z.object({
+      touchesNoFiles: z.boolean().optional(),
+      resolvedPath: z.string().min(1).optional()
+    })
+  })
 )
 
 /** Prefixing every line costs per line as well as per char, so a larger write keeps the tool row instead of stalling this process. */
@@ -39,13 +48,19 @@ export function piRpcFileChange(
     return null
   }
   const file = fileInputSchema.safeParse(input).data
+  const details = fileResultSchema.safeParse(result).data?.details
+  if (!file || details?.touchesNoFiles) {
+    return null
+  }
+  const path = isOmpResourceTarget(file.path) ? details?.resolvedPath : file.path
+  if (!path || isOmpResourceTarget(path)) {
+    return null
+  }
   const patch =
     tool === 'edit'
       ? editResultSchema.safeParse(result).data?.details.patch
-      : file?.content !== undefined && fitsWriteDiff(file.content)
-        ? replacementPatch(file.path, '', file.content)
+      : file.content !== undefined && fitsWriteDiff(file.content)
+        ? replacementPatch(path, '', file.content)
         : undefined
-  return file && patch !== undefined
-    ? { kind: 'diff', path: file.path, patch: journalPayload(patch) }
-    : null
+  return patch !== undefined ? { kind: 'diff', path, patch: journalPayload(patch) } : null
 }
