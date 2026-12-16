@@ -18,7 +18,7 @@ export function ompBackgroundNoticeBlocks(
 }
 
 function ompBackgroundNotice(record: Record<string, unknown>): NativeChatTextBlock | null {
-  if (record.customType !== 'async-result') {
+  if (record.customType !== 'async-result' && record.customType !== 'async-notify') {
     return null
   }
   const content = record.content
@@ -33,6 +33,10 @@ function ompBackgroundNotice(record: Record<string, unknown>): NativeChatTextBlo
   }
 
   const details = asRecord(record.details)
+  if (record.customType === 'async-notify') {
+    return { type: 'text', tone: 'notice', text: ompBackgroundOutputSummary(details) }
+  }
+
   const jobs = Array.isArray(details?.jobs) ? details.jobs.map(asRecord) : []
   if (jobs.length > 1) {
     const failed = jobs.filter((job) => job?.status === 'failed').length
@@ -48,8 +52,7 @@ function ompBackgroundNotice(record: Record<string, unknown>): NativeChatTextBlo
   }
 
   const job = jobs[0] ?? details
-  const jobId =
-    typeof job?.jobId === 'string' && /^[\w.-]{1,128}$/.test(job.jobId) ? job.jobId : undefined
+  const jobId = backgroundJobId(job?.jobId)
   const status = job?.status
   const outcome =
     status === 'completed' || status === 'failed' || status === 'cancelled' ? status : 'finished'
@@ -63,4 +66,22 @@ function ompBackgroundNotice(record: Record<string, unknown>): NativeChatTextBlo
     tone: status === 'failed' ? 'warning' : 'notice',
     text: `Background job${jobId ? ` ${jobId}` : ''} ${outcome}${reference}`
   }
+}
+
+function ompBackgroundOutputSummary(details: Record<string, unknown> | null): string {
+  const reports = Array.isArray(details?.reports) ? details.reports.map(asRecord) : []
+  if (reports.length > 1) {
+    const running = reports.filter((report) => report?.running === true).length
+    const status = running ? ` (${running} still running)` : ''
+    return `${reports.length} background jobs matched their output filters${status}`
+  }
+
+  const report = reports[0]
+  const jobId = backgroundJobId(report?.id)
+  const status = report?.running === true ? ' (still running)' : ''
+  return `Background job${jobId ? ` ${jobId}` : ''} matched its output filter${status}`
+}
+
+function backgroundJobId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[\w.-]{1,128}$/.test(value) ? value : undefined
 }
