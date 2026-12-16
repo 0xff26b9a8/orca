@@ -20,6 +20,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   /** Older handle namespaces this adapter can resolve; new handles still use handleTransport. */
   legacyHandleTransports?: readonly AgentSessionProviderTransport[]
   capabilities: AgentSessionCapabilities
+  /** Starts queue-only until the running agent advertises its steering command. */
+  liveSteerCommand?: true
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean

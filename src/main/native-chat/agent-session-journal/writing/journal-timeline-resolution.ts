@@ -20,12 +20,7 @@ export type JournalResolvedItem = {
 import type { JournalTimelineView } from './journal-timeline-view'
 import { requiresTerminalSettlement } from '../item-lifecycle/journal-terminal-settlement'
 import { relightsProviderTimelineBackgroundTask } from '../../agent-session-timeline/provider-timeline-background-tasks'
-import {
-  resolveProviderTimelineRequestOpen,
-  resolveProviderTimelineTurnOpen,
-  resolveProviderTimelineTurnOpener,
-  type ProviderTimelineRequest
-} from '../../agent-session-timeline/provider-timeline-writer-resolution'
+import * as timeline from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import {
   resolveAgentJournalTurnClaim,
   resolveAgentJournalTurnRowWrite,
@@ -70,10 +65,11 @@ type TimelineItemResolution =
       body: AgentJournalItemBody
       absentItemId: string
     }
+  | timeline.UrlApprovalSubjectResolution
   | { kind: 'acp-loss-warning'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | {
       kind: 'request-open'
-      request: ProviderTimelineRequest
+      request: timeline.ProviderTimelineRequest
       body: AgentJournalItemBody
       turnItemId: string | null
       outlivesTurn?: true
@@ -122,6 +118,7 @@ export type JournalTimelineItemResult = (
   | { kind: 'resolved'; item: JournalResolvedItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
   | { kind: 'dropped'; reason: 'item-settled' }
+  | { kind: 'dropped'; reason: 'request-pending' }
   | { kind: 'dropped' }
 ) & { stopped?: true }
 
@@ -167,6 +164,8 @@ function resolveTimelineItem(
       return view.item(resolution.absentItemId)
         ? nothing
         : resolved({ identity: resolution.identity, body: resolution.body })
+    case 'approval-subject':
+      return resolved(timeline.resolveUrlApprovalSubject(view, resolution))
     case 'acp-loss-warning': {
       const identity = parseAgentJournalItemKey(agentJournalItemKey(resolution.identity))
       const key =
@@ -183,18 +182,15 @@ function resolveTimelineItem(
           )
     }
     case 'request-open':
-      return resolveProviderTimelineRequestOpen(view, {
+      return timeline.resolveProviderTimelineRequestOpen(view, {
         ...resolution,
         turnItemId: placement.kind === 'turn' ? placement.turnItemId : null
       })
     case 'turn-open':
-      return resolveProviderTimelineTurnOpen(view, {
-        identity: resolution.identity,
-        body: resolution.body
-      })
+      return timeline.resolveProviderTimelineTurnOpen(view, resolution)
     case 'turn-opener':
       return resolved(
-        resolveProviderTimelineTurnOpener(view, resolution.identity, resolution.message)
+        timeline.resolveProviderTimelineTurnOpener(view, resolution.identity, resolution.message)
       )
     case 'turn-row':
       return resolved(
