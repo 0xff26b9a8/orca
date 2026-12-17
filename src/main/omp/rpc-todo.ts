@@ -27,37 +27,65 @@ const todoInputEntrySchema = lazyZodSchema(() =>
     items: z.array(z.string().min(1)).optional()
   })
 )
+const todoInputOperationSchema = lazyZodSchema(() =>
+  z.object({
+    op: z.string(),
+    task: z.string().optional(),
+    phase: z.string().optional(),
+    items: z.array(z.string().min(1)).optional(),
+    list: z.array(todoInputEntrySchema).optional()
+  })
+)
 
 /** Build the best task snapshot available before OMP commits the tool result. */
 export function ompTodoInputPlan(input: unknown): OmpPlan | null {
   const parsed = z
     .object({
-      op: z.string(),
+      op: z.string().optional(),
+      ops: z.array(todoInputOperationSchema).optional(),
+      task: z.string().optional(),
       items: z.array(z.string().min(1)).optional(),
       list: z.array(todoInputEntrySchema).optional(),
       phase: z.string().optional()
     })
     .safeParse(input)
-  if (!parsed.success || !['init', 'append'].includes(parsed.data.op)) {
+  if (!parsed.success) {
     return null
   }
-  const entries = parsed.data.list?.flatMap((entry) => {
-    const phase = entry.phase?.trim() || parsed.data.phase?.trim() || 'Todo'
-    return (entry.items ?? []).map((item) => ({ phase, item }))
-  })
-  const items =
-    entries && entries.length > 0
-      ? entries
-      : (parsed.data.items ?? []).map((item) => ({
-          phase: parsed.data.phase?.trim() || 'Todo',
-          item
-        }))
+  const operations = parsed.data.ops ?? (parsed.data.op ? [parsed.data] : [])
+  const items: { phase: string; item: string; status: OmpPlan['plan'][number]['status'] }[] = []
+  for (const operation of operations) {
+    if (operation.op === 'start' && operation.task?.trim()) {
+      items.push({
+        phase: operation.phase?.trim() || 'Todo',
+        item: operation.task.trim(),
+        status: 'in_progress'
+      })
+      continue
+    }
+    if (operation.op !== 'init' && operation.op !== 'append') {
+      continue
+    }
+    const entries = operation.list?.flatMap((entry) => {
+      const phase = entry.phase?.trim() || operation.phase?.trim() || 'Todo'
+      return (entry.items ?? []).map((item) => ({ phase, item }))
+    })
+    items.push(
+      ...(entries && entries.length > 0
+        ? entries
+        : (operation.items ?? []).map((item) => ({
+            phase: operation.phase?.trim() || 'Todo',
+            item
+          }))
+      ).map((entry) => ({ ...entry, status: 'pending' as const }))
+    )
+  }
   if (items.length === 0) {
     return null
   }
   const phases = [...new Set(items.map(({ phase }) => phase))]
   return {
-    plan: items.map(({ phase, item }) => ({ step: `${phase}: ${item}`, status: 'pending' })),
+    plan: items.map(({ phase, item, status }) => ({ step: `${phase}: ${item}`, status })),
     ...(phases.length > 0 ? { explanation: `OMP phases: ${phases.join(' · ')}` } : {})
   }
 }

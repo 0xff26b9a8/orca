@@ -43,6 +43,50 @@ describe('OMP Todo projection', () => {
     })
   })
 
+  it('projects OMP start operations in the native task dock until the full result arrives', () => {
+    for (const args of [
+      { op: 'start', phase: 'Implementation', task: 'Apply the migration' },
+      { ops: [{ op: 'start', phase: 'Implementation', task: 'Apply the migration' }] }
+    ]) {
+      const [opened] = ompTodoEvents({
+        type: 'tool_execution_start',
+        toolCallId: 'todo-start',
+        toolName: 'todo',
+        args
+      })
+      expect(opened).toMatchObject({
+        type: 'item.open',
+        item: 'tool:todo-start',
+        body: {
+          kind: 'tool-call',
+          name: 'update_plan',
+          state: 'running',
+          input: {
+            plan: [{ step: 'Implementation: Apply the migration', status: 'in_progress' }]
+          }
+        }
+      })
+      const [closed] = ompTodoEvents({
+        type: 'tool_execution_end',
+        toolCallId: 'todo-start',
+        toolName: 'todo',
+        result: { content: [], details: { phases } }
+      })
+      expect(closed).toMatchObject({
+        type: 'item.close',
+        item: 'tool:todo-start',
+        body: {
+          kind: 'tool-call',
+          name: 'update_plan',
+          state: 'completed',
+          input: {
+            plan: expect.arrayContaining([expect.objectContaining({ status: 'in_progress' })])
+          }
+        }
+      })
+    }
+  })
+
   it('uses phase entries when OMP includes them in the call arguments', () => {
     expect(
       ompTodoInputPlan({
