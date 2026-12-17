@@ -85,7 +85,6 @@ export class PiRpcSessionStartup {
     const continued = launch.sessionFile !== undefined || launch.forkFile !== undefined
     const history = await this.wait(
       catchUpPiSession({
-        agent: this.deps.dialect?.agent,
         connection: this.connection,
         sessionId: this.input.identity.sessionId,
         sessionFile: state.sessionFile,

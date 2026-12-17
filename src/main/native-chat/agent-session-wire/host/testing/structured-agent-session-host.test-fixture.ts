@@ -150,6 +150,7 @@ beforeEach(async () => {
   ordinal = 0
   acquire = vi.fn(async ({ fence }) => ({
     acquisitionGeneration: globalThis.crypto.randomUUID(),
+    launchAccount: { kind: 'untracked' as const },
     process: {
       hostId: 'local',
       pid: 4242,
