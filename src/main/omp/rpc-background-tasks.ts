@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { BoundedMap } from '../../shared/collections/bounded-map'
@@ -47,7 +48,7 @@ type Job = z.infer<typeof jobSchema>
 export class OmpRpcBackgroundTasks {
   // Background Eval can return nested results after its initial tool end.
   private readonly calls = new BoundedMap<string, Call>({ maxEntries: 1024 })
-  private readonly jobs = new Map<string, Job>()
+  private readonly jobs = new Map<string, Job & { runId: string }>()
   private readonly completed = new BoundedMap<string, true>({ maxEntries: 1024 })
   private readonly services = new OmpRpcBackgroundServices()
   private nativeAt?: number
@@ -171,6 +172,8 @@ export class OmpRpcBackgroundTasks {
     const job = {
       ...previous,
       ...incoming,
+      // OMP can reuse a job ID after restarting the RPC process.
+      runId: previous?.runId ?? randomUUID(),
       label: incoming.label ?? previous?.label,
       widget: incoming.widget ?? previous?.widget
     }
@@ -180,7 +183,7 @@ export class OmpRpcBackgroundTasks {
         type: 'live',
         observedAt: Date.now(),
         child: {
-          handle: { idKind: 'task_id', id: `omp-job:${job.id}` },
+          handle: { idKind: 'task_id', id: `omp-job:${job.id}`, runId: job.runId },
           kind: job.type === 'eval' ? 'workflow' : 'command',
           residency: 'background',
           state: job.status === 'pending' ? 'waiting' : 'working',
@@ -201,14 +204,16 @@ export class OmpRpcBackgroundTasks {
       return []
     }
     this.completed.set(jobId, true)
-    if (!this.jobs.delete(jobId)) {
+    const job = this.jobs.get(jobId)
+    if (!job) {
       return []
     }
+    this.jobs.delete(jobId)
     return [
       {
         type: 'ended',
         observedAt: Date.now(),
-        handle: { idKind: 'task_id', id: `omp-job:${jobId}` },
+        handle: { idKind: 'task_id', id: `omp-job:${jobId}`, runId: job.runId },
         outcome:
           status === 'completed'
             ? 'succeeded'
