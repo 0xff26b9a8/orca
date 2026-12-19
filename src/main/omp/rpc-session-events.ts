@@ -7,22 +7,10 @@ import { ompEditResultEvents } from './rpc-edit-results'
 import { ompTodoEvents } from './rpc-todo'
 import { receiveOmpNotification } from './rpc-notifications'
 import { ompRpcUserMessageSchema } from './rpc-user-message'
+import { goalSchema } from './rpc-goal'
 import type { PiRpcSession } from '../pi/rpc/rpc-session'
 import type { PiRpcSessionAdapterDeps } from '../pi/rpc/rpc-session-adapter'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
-
-export const goalSchema = lazyZodSchema(() =>
-  z.object({
-    id: z.string(),
-    objective: z.string(),
-    status: z.enum(['active', 'paused', 'budget-limited', 'complete', 'dropped']),
-    tokenBudget: z.number().optional(),
-    tokensUsed: z.number(),
-    timeUsedSeconds: z.number(),
-    createdAt: z.number(),
-    updatedAt: z.number()
-  })
-)
 
 const reportedGoals = new WeakMap<
   PiRpcSession,

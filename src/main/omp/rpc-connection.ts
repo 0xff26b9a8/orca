@@ -9,6 +9,7 @@ import type { ProviderProcessLaunch } from '../provider-process/provider-process
 import type { PiRpcConnection } from '../pi/rpc/rpc-session'
 import { OmpRpcFrameDecoder, encodeOmpRpcFrame } from './rpc-frame-decoder'
 import { OmpRpcCommandPolicy } from './rpc-command-policy'
+import { supportsOmpGoal } from './rpc-goal'
 import { jsonlRpcRequestTimeout } from '../jsonl-rpc/peer-limits'
 
 const stateSchema = lazyZodSchema(() =>
@@ -28,6 +29,7 @@ export function openOmpRpcConnection(
   const commands = new OmpRpcCommandPolicy()
   const ready = Promise.withResolvers<void>()
   let initialized: Promise<void> | undefined
+  let goalSupport: Promise<boolean | undefined> | undefined
   const raw = new JsonlRpcAgentConnection(launch, {
     ...handlers,
     decodeRecord: (frame) =>
@@ -100,6 +102,13 @@ export function openOmpRpcConnection(
         clearTimeout(timer)
       }
     })())
+  const readGoalSupport = () =>
+    (goalSupport ??= supportsOmpGoal(raw).then((supported) => {
+      if (supported === undefined) {
+        goalSupport = undefined
+      }
+      return supported
+    }))
   const request: PiRpcConnection['request'] = async (command, params = {}, options = {}) => {
     const timeoutMs =
       options.timeoutMs === null ? null : jsonlRpcRequestTimeout(options.timeoutMs ?? 30_000)
@@ -123,11 +132,15 @@ export function openOmpRpcConnection(
     if (remaining !== null && remaining <= 0) {
       throw timeoutError()
     }
-    const answer = await raw.request(
-      command === 'get_commands' ? 'get_available_commands' : command,
-      params,
-      { ...options, timeoutMs: remaining }
-    )
+    const requestOptions = { ...options, timeoutMs: remaining }
+    if (command === 'get_commands') {
+      const [answer, supportsGoal] = await Promise.all([
+        raw.request('get_available_commands', params, requestOptions),
+        readGoalSupport()
+      ])
+      return commands.update(answer, supportsGoal)
+    }
+    const answer = await raw.request(command, params, requestOptions)
     if (command === 'get_state') {
       const state = stateSchema.parse(answer)
       handlers.onRecord?.({ type: 'omp_state', state })
@@ -135,9 +148,6 @@ export function openOmpRpcConnection(
         ...state,
         pendingMessageCount: state.isSettled ? 0 : Math.max(1, state.queuedMessageCount)
       }
-    }
-    if (command === 'get_commands') {
-      return commands.update(answer)
     }
     return answer
   }

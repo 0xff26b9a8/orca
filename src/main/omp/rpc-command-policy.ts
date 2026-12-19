@@ -16,7 +16,7 @@ const commandsSchema = lazyZodSchema(() =>
 export class OmpRpcCommandPolicy {
   private blocked = new Set<string>()
 
-  update(answer: unknown): unknown {
+  update(answer: unknown, supportsGoal = false): unknown {
     const result = commandsSchema.parse(answer)
     this.blocked = new Set(
       result.commands.flatMap((command) =>
@@ -25,10 +25,12 @@ export class OmpRpcCommandPolicy {
           : []
       )
     )
-    return {
-      ...result,
-      commands: result.commands.filter((command) => !this.blocked.has(command.name))
+    const commands = result.commands.filter((command) => !this.blocked.has(command.name))
+    // OMP exposes Goal as a dedicated RPC, outside the agent's slash command catalog.
+    if (supportsGoal && !commands.some((command) => command.name === 'goal')) {
+      commands.push({ name: 'goal', source: 'builtin', description: 'Set or view the goal' })
     }
+    return { ...result, commands }
   }
 
   refuses(message: unknown): boolean {

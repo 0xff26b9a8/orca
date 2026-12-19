@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { PiRpcSessionAdapter, type PiRpcSessionAdapterDeps } from '../pi/rpc/rpc-session-adapter'
 import type { PiRpcSession } from '../pi/rpc/rpc-session'
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -7,7 +6,8 @@ import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
 import { createOmpRpcDialogs } from './rpc-dialogs'
 import { buildOmpRpcLaunch, ompRpcProviderLink } from './rpc-launch'
 import { openOmpRpcConnection } from './rpc-connection'
-import { goalSchema, reportGoal, receiveOmpFrame } from './rpc-session-events'
+import { reportGoal, receiveOmpFrame } from './rpc-session-events'
+import { goalResponseSchema } from './rpc-goal'
 import { OmpRpcFastOptions, setOmpFastMode } from './rpc-options'
 import { OmpRpcRewind, prepareOmpRewind, rewindOmpSession, supportsOmpRewind } from './rpc-rewind'
 import { stopOmpSubagents, supportsOmpSubagentStop } from './rpc-subagent-stops'
@@ -246,9 +246,9 @@ export class OmpRpcSessionAdapter extends PiRpcSessionAdapter {
     const session = this.session(input.sessionId, input.fence)
     input.signal?.throwIfAborted()
     try {
-      const current = z
-        .object({ goal: goalSchema.nullable() })
-        .parse(await session.connection.request('goal', { op: 'get' }))
+      const current = goalResponseSchema.parse(
+        await session.connection.request('goal', { op: 'get' })
+      )
       if (input.change.kind === 'set' && current.goal && current.goal.status !== 'dropped') {
         return {
           ok: false,
@@ -274,9 +274,7 @@ export class OmpRpcSessionAdapter extends PiRpcSessionAdapter {
             ? { op: 'drop' }
             : { op: input.change.status === 'active' ? 'resume' : 'pause' }
       input.signal?.throwIfAborted()
-      const answer = z
-        .object({ goal: goalSchema.nullable() })
-        .parse(await session.connection.request('goal', params))
+      const answer = goalResponseSchema.parse(await session.connection.request('goal', params))
       reportGoal(session, answer.goal)
       return { ok: true }
     } catch (error) {
