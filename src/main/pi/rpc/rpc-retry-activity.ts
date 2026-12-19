@@ -5,7 +5,7 @@ import {
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { piRpcFailureFact } from './prompts/rpc-prompt-delivery'
+import { piRpcFailureFact } from './prompts/rpc-prompt-failure'
 
 export function piRpcRetryFailure(frame: JsonlRpcRecord, agentName = 'Pi') {
   if (frame.success === true) {

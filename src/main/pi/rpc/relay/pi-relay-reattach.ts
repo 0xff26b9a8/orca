@@ -19,7 +19,7 @@ import {
   piRpcStateSchema,
   type PiRpcState
 } from '../rpc-protocol'
-import { piRpcFailureFact } from '../prompts/rpc-prompt-delivery'
+import { piRpcFailureFact } from '../prompts/rpc-prompt-failure'
 import type { PiRpcKeptWork, PiRpcSessionDeps } from '../rpc-session-contracts'
 import { decodePiHistoryClaim } from '../history/rpc-history-journal-view'
 import type { PiHistoryAnchor } from '../history/rpc-history-capture'
