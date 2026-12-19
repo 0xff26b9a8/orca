@@ -41,7 +41,7 @@ export class PiRpcTurns {
       current: (revision) =>
         !this.ended && this.settling && !this.compaction.running && revision === this.revision,
       settled: (state) => {
-        this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
+        this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()).events)
         this.finish()
       },
       failed: deps.failed

@@ -103,7 +103,6 @@ export async function compactPiRpcSession(
   session: PiRpcSession,
   command: StructuredAgentSessionCommandRun
 ): Promise<AgentSessionCommandAdmission> {
-  await session.backgroundCompaction.beforeTurnOrCompact()
   session.turns.beginCommand(command)
   session.turns.compaction.requested = true
   try {

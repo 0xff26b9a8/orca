@@ -197,10 +197,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       session.selected,
       input.key,
       input.value,
-      {
-        signal: input.signal,
-        modelApplied: (model) => session.turns.usage.modelInForce(model)
-      },
+      { signal: input.signal },
       session.optionProof
     )
   }
