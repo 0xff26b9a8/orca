@@ -7,11 +7,11 @@ import type { AgentJournalRenderItem } from '../../../../shared/agent-session/jo
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalHistoryOrigin } from '../context-epochs/journal-history-origin'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
+import { storedProviderHandle } from '../durable-rows/journal-storage-provider-handle'
 import {
   storedFailureFact,
   storedItem,
   storedMessageBody,
-  storedProviderHandle,
   storedSubmission
 } from '../durable-rows/journal-storage-schema'
 import {

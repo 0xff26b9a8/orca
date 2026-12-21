@@ -8,7 +8,7 @@ import {
 } from '../pi/rpc/history/rpc-history-import'
 import type { PiRpcConnection } from '../pi/rpc/rpc-session'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import {
   readJsonlFileSnapshot,
   sameJsonlFileSnapshot
@@ -65,7 +65,7 @@ export async function readOmpRewindEntries(
   const ids = new Set<string>()
   let header = false
   let first = true
-  for await (const { line, terminated } of readJsonlLinesFromOffset(sessionFile, 0)) {
+  await visitJsonlLinesFromOffset(sessionFile, 0, (line, _endOffset, terminated) => {
     signal?.throwIfAborted()
     if (!terminated) {
       throw new Error('OMP session has an incomplete entry')
@@ -73,13 +73,13 @@ export async function readOmpRewindEntries(
     const value: unknown = JSON.parse(line)
     if (first && titleSlot.safeParse(value).success) {
       first = false
-      continue
+      return
     }
     first = false
     if (!header) {
       sessionHeader.parse(value)
       header = true
-      continue
+      return
     }
     const entry = piEntriesAnswerSchema.shape.entries.element.parse(value)
     if (ids.has(entry.id)) {
@@ -87,7 +87,7 @@ export async function readOmpRewindEntries(
     }
     ids.add(entry.id)
     entries.push(rewindEntry(entry))
-  }
+  })
   const tail = entries.at(-1)?.id
   if (!tail) {
     throw new Error('OMP session has no rewind entries')

@@ -5,10 +5,10 @@ import {
   AgentJournalTurnScopeSchema
 } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
 import { AgentSessionExecutionOptionsSchema } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import { storedProviderHandle } from '../durable-rows/journal-storage-provider-handle'
 import {
   storedItem,
   storedMessageBody,
-  storedProviderHandle,
   storedSubmission
 } from '../durable-rows/journal-storage-schema'
 import { strictStorage } from '../durable-rows/journal-storage-strict'
