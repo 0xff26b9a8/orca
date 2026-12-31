@@ -24,6 +24,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
 import * as botSchema from './journal-storage-bot-schema'
+import { storedThreadGoal } from './journal-storage-goal-schema'
 
 // What saved outcomes declare beyond the wire's open schemas, which read only the keys their
 // readers use: the shared definitions are reused and completed here. A persisted type gaining a key
@@ -200,6 +201,7 @@ export const storedItemBody = lazyZodSchema(() =>
     approvalBody,
     questionBody,
     statusBody.extend({
+      threadGoal: storedThreadGoal.optional(),
       ...botSchema.storedBotStatusNotes,
       failure: storedFailureFact.optional(),
       turnLifecycle: turnBody.omit({ kind: true }).optional()
@@ -210,14 +212,6 @@ export const storedItemBody = lazyZodSchema(() =>
     waitEndedBody.extend(botSchema.storedWaitEnded),
     automationRunNotStartedBody.extend(botSchema.storedAutomationRunNotStarted),
     botItemNoteBody.extend(botSchema.storedBotItemNote)
-  ])
-)
-
-export const storedProviderHandle = lazyZodSchema(() =>
-  z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('codex'), threadId: z.string() }),
-    z.object({ kind: z.literal('claude'), sessionId: z.string(), leafUuid: z.string().nullable() }),
-    z.object({ kind: z.literal('opaque'), agent: z.string(), value: z.string() })
   ])
 )
 

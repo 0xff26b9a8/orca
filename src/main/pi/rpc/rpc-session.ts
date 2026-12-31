@@ -1,4 +1,5 @@
-import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { PiRpcConnection, PiRpcSessionDeps, PiRpcDialogs } from './rpc-session-contracts'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { withStructuredHistoryInvocation } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type {
@@ -16,7 +17,11 @@ import { mayBeWindowsSessionEnd } from './rpc-exit-classification'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
-import { PiRpcOptionObservations, type PiRpcOptionWrite } from './options/rpc-options'
+import {
+  PiRpcOptionObservations,
+  readPiRpcSessionOptions,
+  type PiRpcOptionWrite
+} from './options/rpc-options'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -38,12 +43,13 @@ import { isPiRelayReplay, piSessionKeptForQuit } from './relay/pi-relay-reattach
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
 export class PiRpcSession {
+  readonly agentName: string
   readonly connection: PiRpcConnection
   readonly lane: JsonlRpcTimelineLane
   readonly turns: PiRpcTurns
   readonly backgroundCompaction: PiBackgroundCompactionController
   private readonly joinedTurns: PiRpcJoinedTurns
-  readonly dialogs: PiRpcDialogCallbacks
+  readonly dialogs: PiRpcDialogs
   readonly selected = new Map<string, string>()
   /** Hold sends from handover through settlement. */
   readonly heldSends = new Set<string>()
@@ -86,6 +92,7 @@ export class PiRpcSession {
     readonly relayed?: PiRelayedProcess,
     private readonly isCurrentSession: () => boolean = () => true
   ) {
+    this.agentName = tuiAgentDisplayName(deps.dialect?.agent ?? 'pi') ?? 'Pi'
     void this.startupFailure.promise.catch(() => {})
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
@@ -105,16 +112,22 @@ export class PiRpcSession {
     this.lane = new JsonlRpcTimelineLane({
       sink,
       sessionId: input.identity.sessionId,
-      agent: 'pi',
+      agent: deps.dialect?.agent ?? 'pi',
       generation,
       ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
       namespace: input.identity.sessionId,
       ...this.reading.control('lane'),
       onFailed: (reason) => this.fail(new Error(reason)),
+      onChildWorkEvidence:
+        input.childWork ??
+        ((evidence) =>
+          deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)),
       onInputAccepted: (clientMessageId) =>
         this.settle(clientMessageId, this.joinedTurns.accepted(clientMessageId))
     })
     this.turns = new PiRpcTurns({
+      agentName: this.agentName,
+      correlatedPrompts: deps.dialect?.correlatedPrompts,
       lane: this.lane,
       generation,
       reattached: relayed?.reattached === true,
@@ -143,7 +156,7 @@ export class PiRpcSession {
         })
     })
     this.joinedTurns = new PiRpcJoinedTurns(this.turns, this.lane)
-    this.dialogs = new PiRpcDialogCallbacks(
+    this.dialogs = (deps.dialect?.dialogs ?? ((...args) => new PiRpcDialogCallbacks(...args)))(
       this.lane,
       (frame) => this.connection.send(frame),
       (error) => {
@@ -160,6 +173,9 @@ export class PiRpcSession {
     )(launch, {
       peer: PI_RPC_PEER_OPTIONS,
       onRecord: (frame) => {
+        if (deps.dialect?.receive?.(frame, this)) {
+          return
+        }
         if (frame.type !== 'extension_ui_request') {
           this.turns.receive(frame)
         } else if (!receivePiReloadOutcome(frame, this)) {
@@ -213,6 +229,18 @@ export class PiRpcSession {
       if (outcome?.state !== 'admitted') {
         this.heldSends.delete(clientMessageId)
       }
+    }
+  }
+
+  get sessionFile(): string | undefined {
+    return this.resolvedLaunch.sessionFile ?? this.openedLink?.handle.nativeId
+  }
+
+  async refreshOptions(): Promise<void> {
+    const observe = this.optionObservations.prepare()
+    const options = await readPiRpcSessionOptions(this.connection)
+    if (observe(options)) {
+      this.startup.reportOptions(this.generation, options.current, { models: options.models })
     }
   }
 

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { JsonlRpcResponseError } from './peer-errors'
+export { JsonlRpcResponseError } from './peer-errors'
 
 const responseSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -11,16 +13,6 @@ const responseSchema = lazyZodSchema(() =>
     error: z.string().optional()
   })
 )
-
-export class JsonlRpcResponseError extends Error {
-  constructor(
-    readonly command: string,
-    message: string
-  ) {
-    super(message)
-    this.name = 'JsonlRpcResponseError'
-  }
-}
 
 export type JsonlRpcPendingRequest = {
   command: string

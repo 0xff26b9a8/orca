@@ -23,7 +23,8 @@ export async function dispatchPiRpcMessage(
   session: PiRpcSession,
   input: DispatchInput,
   logger: PiRpcSessionDeps['logger'],
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  optionWriter?: NonNullable<PiRpcSessionDeps['dialect']>['dispatchOptions']
 ): Promise<AgentSessionDispatchOutcome> {
   let prompt
   try {
@@ -40,40 +41,49 @@ export async function dispatchPiRpcMessage(
         error instanceof PiRpcPromptError || error instanceof ClaudeDispatchContentError
           ? error.failure
           : agentSessionFailureFact('attachmentUnreadable'),
-        { agentName: 'Pi', surface: 'rejection' }
+        { agentName: session.agentName, surface: 'rejection' }
       )
     }
   }
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.rootExited || session.connection.closed) {
-    return piExitedBeforeDispatch()
+    return piExitedBeforeDispatch(session.agentName)
   }
   input.onInputPreparation?.()
   // Pi refuses prompts during a requested compaction. Wait it out, then reapply this send's
   // options in case a pick changed them meanwhile, until none started during the option RPCs.
   do {
     await session.turns.compaction.waitForEnd(input.signal)
-    for (const key of ['model', 'effort'] as const) {
-      const value = input.executionOptions?.[key]
-      if (value === undefined || session.optionProof.current.get(key) === value) {
+    if (!input.executionOptions) {
+      break
+    }
+    for (const key of optionWriter?.keys ?? ['model', 'effort']) {
+      const value = input.executionOptions[key]
+      if (
+        value === undefined ||
+        (!optionWriter?.alwaysWrite?.includes(key) &&
+          session.optionProof.current.get(key) === value)
+      ) {
         continue
       }
       try {
-        await applyPiRpcSessionOption(
-          session.connection,
-          session.selected,
-          key,
-          value,
-          {
-            signal: input.signal,
-            modelApplied: (model) => session.turns.usage.modelInForce(model)
-          },
-          session.optionProof
-        )
+        await (optionWriter
+          ? optionWriter.write(session, key, value, input.signal)
+          : applyPiRpcSessionOption(
+              session.connection,
+              session.selected,
+              key,
+              value,
+              {
+                signal: input.signal,
+                modelApplied: (model) => session.turns.usage.modelInForce(model)
+              },
+              session.optionProof
+            ))
       } catch (error) {
         input.signal?.throwIfAborted()
         if (session.rootExited || session.connection.closed) {
-          return piExitedBeforeDispatch()
+          return piExitedBeforeDispatch(session.agentName)
         }
         if (error instanceof JsonlRpcResponseError) {
           throw withProviderDiagnostic(
@@ -90,7 +100,7 @@ export async function dispatchPiRpcMessage(
   }
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.rootExited || session.connection.closed) {
-    return piExitedBeforeDispatch()
+    return piExitedBeforeDispatch(session.agentName)
   }
   return submitPiRpcPrompt(session, input, prompt)
 }

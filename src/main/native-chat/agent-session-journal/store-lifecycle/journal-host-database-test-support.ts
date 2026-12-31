@@ -132,7 +132,7 @@ function insertTestJournalRow(db: Database.Database, sessionId: string, row: Jou
   insertTestJournalRowJson(db, sessionId, row.seq, serializeJournalRow(row), row.ts)
 }
 
-function insertTestJournalRowJson(
+export function insertTestJournalRowJson(
   db: Database.Database,
   sessionId: string,
   seq: number,

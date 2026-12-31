@@ -16,7 +16,12 @@ import {
 } from './rpc-child-work-roster'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 
-type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
+type Callback = {
+  presentation: PiRpcDialogPresentation
+  claimed: boolean
+  bytes: number
+  timer?: ReturnType<typeof setTimeout>
+}
 const DECORATION = new Set([
   'notify',
   'setStatus',
@@ -41,8 +46,13 @@ export class PiRpcDialogCallbacks {
     private readonly lane: JsonlRpcTimelineLane,
     private readonly send: (frame: JsonlRpcRecord) => Promise<void>,
     private readonly onFailed: (error: Error) => void,
-    backgroundWorkDirectory: string | null,
-    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void
+    backgroundWorkDirectory: string | null = null,
+    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void = () => {},
+    private readonly dialect?: {
+      agentName: string
+      present: typeof piRpcDialogPresentation
+      receive: (frame: JsonlRpcRecord, callbacks: PiRpcDialogCallbacks) => boolean
+    }
   ) {
     this.backgroundWork = new PiRpcBackgroundWork(backgroundWorkDirectory)
     this.childWork = [PI_RPC_SUBAGENTS_CHANNEL, PI_RPC_BACKGROUND_COMMANDS_CHANNEL].map(
@@ -80,7 +90,10 @@ export class PiRpcDialogCallbacks {
     ) {
       return
     }
-    if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
+    if (this.dialect?.receive(frame, this)) {
+      return
+    }
+    if (!this.dialect && typeof frame.method === 'string' && DECORATION.has(frame.method)) {
       return
     }
     const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
@@ -103,7 +116,7 @@ export class PiRpcDialogCallbacks {
       }
       return
     }
-    const presentation = piRpcDialogPresentation(frame)
+    const presentation = (this.dialect?.present ?? piRpcDialogPresentation)(frame)
     if (!presentation) {
       if (id !== null) {
         void this.send({ type: 'extension_ui_response', id, cancelled: true }).catch(
@@ -122,7 +135,20 @@ export class PiRpcDialogCallbacks {
       this.refuseDialog(presentation.id)
       return
     }
-    this.pending.set(key, { presentation, claimed: false, bytes })
+    const callback: Callback = { presentation, claimed: false, bytes }
+    this.pending.set(key, callback)
+    if (
+      this.dialect &&
+      typeof frame.timeout === 'number' &&
+      Number.isFinite(frame.timeout) &&
+      frame.timeout >= 0
+    ) {
+      callback.timer = setTimeout(
+        () => this.withdraw(key, true),
+        Math.min(frame.timeout, 2_147_483_647)
+      )
+      callback.timer.unref()
+    }
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
   }
@@ -141,7 +167,9 @@ export class PiRpcDialogCallbacks {
           body: {
             kind: 'status',
             tone: 'warning',
-            text: HOST_COPY.piDialogTooLarge
+            text: this.dialect?.agentName
+              ? `${this.dialect.agentName} requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.`
+              : HOST_COPY.piDialogTooLarge
           }
         }
       ])
@@ -179,6 +207,7 @@ export class PiRpcDialogCallbacks {
       // cancelAll() during send already dropped this callback; key may now hold a new dialog.
       if (this.pending.get(key) === callback) {
         this.pending.delete(key)
+        clearTimeout(callback.timer)
         this.pendingBytes -= callback.bytes
       }
     } catch (error) {
@@ -190,6 +219,7 @@ export class PiRpcDialogCallbacks {
   /** No `cause` when Orca cannot yet tell why the dialogs end: they record `aborted`. */
   cancelAll(cause?: ProviderTimelineWithdrawalCause): void {
     for (const [key, callback] of this.pending) {
+      clearTimeout(callback.timer)
       this.lane.apply([{ type: 'request.withdrawn', request: key, ...(cause ? { cause } : {}) }])
       void this.send({
         type: 'extension_ui_response',
@@ -200,5 +230,26 @@ export class PiRpcDialogCallbacks {
     this.pending.clear()
     this.pendingBytes = 0
     this.refusedNoticeScope = null
+  }
+
+  withdraw(key: string, timedOut = false): void {
+    const callback = this.pending.get(key)
+    if (!callback) {
+      return
+    }
+    clearTimeout(callback.timer)
+    this.pending.delete(key)
+    this.pendingBytes -= callback.bytes
+    this.lane.apply([{ type: 'request.withdrawn', request: key }])
+    if (timedOut) {
+      void this.send({
+        type: 'extension_ui_response',
+        id: callback.presentation.id,
+        cancelled: true,
+        timedOut: true
+      }).catch((error: unknown) =>
+        this.onFailed(error instanceof Error ? error : new Error(String(error)))
+      )
+    }
   }
 }

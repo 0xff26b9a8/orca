@@ -707,6 +707,8 @@
 4 src/main/observability/index.ts
 4 src/main/observability/local-file-sink.ts
 2 src/main/omp/omp-transcript-import.ts
+4 src/main/omp/rpc-launch.ts # Existing launch preparation: native capability, command resolution and legacy session-root lookup.
+1 src/main/omp/rpc-runtime-registration.ts # Adapter construction creates the launch resolver; its synchronous work runs only during launch.
 2 src/main/opencode-usage/store.ts # scanOpenCodeUsageDatabasesViaWorker moved here from the deleted opencode-usage-provider.ts; net-neutral, matches claude-usage/store.ts
 1 src/main/opencode/model-launch/opencode-launch-model-context.ts
 2 src/main/opencode/opencode-private-server.ts

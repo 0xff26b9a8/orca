@@ -24,7 +24,9 @@ import { requiresTerminalSettlement } from '../item-lifecycle/journal-terminal-s
 import { relightsProviderTimelineBackgroundTask } from '../../agent-session-timeline/provider-timeline-background-tasks'
 import * as timeline from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import {
+  resolveAgentJournalTurnClaim,
   resolveAgentJournalTurnRowWrite,
+  type AgentJournalTurnClaim,
   type AgentJournalTurnRowTarget,
   type AgentJournalTurnRowWrite
 } from '../../agent-session-timeline/agent-journal-turn-row-revision'
@@ -80,8 +82,7 @@ type TimelineItemResolution =
       message: { userItemId: string; requestedAt: number }
     }
   | { kind: 'turn-row'; target: AgentJournalTurnRowTarget; write: AgentJournalTurnRowWrite }
-  /** Record the provider's turn on a still-running host command turn. */
-  | { kind: 'turn-claim'; identity: AgentJournalItemIdentity; providerTurnId: string }
+  | ({ kind: 'turn-claim' } & AgentJournalTurnClaim)
   | {
       kind: 'turn-failure'
       identity: AgentJournalItemIdentity
@@ -200,15 +201,8 @@ function resolveTimelineItem(
       return resolved(
         resolveAgentJournalTurnRowWrite(view, resolution.target, resolution.write, reservedBytes)
       )
-    case 'turn-claim': {
-      const body = view.itemBody(agentJournalItemKey(resolution.identity))
-      return body?.kind === 'turn' && body.state === 'running'
-        ? resolved({
-            identity: resolution.identity,
-            body: { ...body, providerTurnId: resolution.providerTurnId }
-          })
-        : nothing
-    }
+    case 'turn-claim':
+      return resolved(resolveAgentJournalTurnClaim(view, resolution))
     case 'background-task': {
       const identity = resolveClaudeBackgroundTaskIdentity(
         view.withKeyPrefix,

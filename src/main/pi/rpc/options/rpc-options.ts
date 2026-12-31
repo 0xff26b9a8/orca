@@ -25,6 +25,7 @@ const commandsSchema = lazyZodSchema(() =>
       z.object({
         name: z.string().min(1),
         description: z.string().optional(),
+        input: z.object({ hint: z.string().optional() }).optional(),
         source: z.string().optional()
       })
     )
@@ -38,9 +39,18 @@ export async function readPiRpcSessionOptions(
   const listed = await readPiRpcModelOptions(rpc)
   beforeStateRead?.()
   const state = stateSchema.parse(await rpc.request('get_state'))
+  const levels = rpc.thinkingLevels ? await rpc.thinkingLevels() : undefined
+  const current = piRpcStateOptions(state)
   return {
-    models: listed,
-    current: piRpcStateOptions(state)
+    models:
+      levels === undefined
+        ? listed
+        : listed.map((model) => ({
+            ...model,
+            efforts:
+              model.id === current.model ? levels.map((value) => ({ value, label: value })) : []
+          })),
+    current
   }
 }
 
@@ -229,7 +239,8 @@ export async function readPiRpcCommands(rpc: PiRpcRequester): Promise<AgentSessi
       name: command.name,
       kind: command.source === 'skill' ? 'skill' : 'command',
       ...(command.source === undefined ? { kindUnspecified: true as const } : {}),
-      ...(command.description ? { description: command.description } : {})
+      ...(command.description ? { description: command.description } : {}),
+      ...(command.input?.hint ? { argumentHint: command.input.hint } : {})
     }))
   }
 }

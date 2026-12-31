@@ -8,12 +8,11 @@ import type {
   StructuredAgentSessionAcquireInput,
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { StructuredAgentSessionAtRestCommands } from '../../native-chat/agent-session-wire/options/structured-agent-session-at-rest-commands'
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
 import { closePiRpcSession, piStartExitError } from './rpc-exit-classification'
 import { compactPiRpcSession } from './rpc-compaction'
-import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
-import { PiRpcSession, type PiRpcSessionDeps, type PiRpcConnection } from './rpc-session'
+import { PiRpcSession, type PiRpcConnection } from './rpc-session'
+import type { PiRpcSessionAdapterDeps } from './rpc-session-contracts'
 import { dispatchPiRpcMessage } from './rpc-message-dispatch'
 import { piExitedBeforeDispatch } from './prompts/rpc-prompt-delivery'
 import { piAcquireFailure } from './rpc-startup-outcome'
@@ -26,20 +25,13 @@ import * as piHistory from './history/rpc-history-capture'
 import * as piRelay from './relay/pi-relay-launch'
 import { piSessionKeptOutgrown, piSessionRelayOpenWork } from './relay/pi-relay-reattach'
 
-export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
-  resolveLaunch: (input: {
-    [K in 'identity' | 'spawnToken']: StructuredAgentSessionAcquireInput[K]
-  }) => Promise<PiRpcResolvedLaunch>
-  readProcessStartTime?: (pid: number) => Promise<number | null>
-  managedExtensionsEnabled?: () => boolean
-  atRestCommands?: StructuredAgentSessionAtRestCommands
-}
+export type { PiRpcSessionAdapterDeps } from './rpc-session-contracts'
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly atRestHistory = createPiAtRestHistory()
   reconcileAtRestHistory = this.atRestHistory.reconcile
   forgetAtRestHistory = this.atRestHistory.forget
-  private readonly sessions = new Map<string, PiRpcSession>()
+  protected readonly sessions = new Map<string, PiRpcSession>()
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()
   private readonly retiring = new Set<Promise<void>>()
@@ -47,7 +39,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly endings = new AgentSessionStartEndings()
   private readonly ended = new BoundedMap<string, string>({ maxEntries: 512 })
   readonly atRestCommands: PiRpcSessionAdapterDeps['atRestCommands']
-  constructor(private readonly deps: PiRpcSessionAdapterDeps) {
+  constructor(protected readonly deps: PiRpcSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
   }
 
@@ -55,7 +47,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (
     location,
     agent
-  ) => agent === 'pi' && this.supportsLocation(location)
+  ) => agent === (this.deps.dialect?.agent ?? 'pi') && this.supportsLocation(location)
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId
@@ -157,15 +149,17 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     piStart.openPiStart(this.sessions, this.endings, input)
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
-    if (this.sessions.get(input.sessionId)?.rootExited) {
-      return piExitedBeforeDispatch()
+    const current = this.sessions.get(input.sessionId)
+    if (current?.rootExited) {
+      return piExitedBeforeDispatch(current.agentName)
     }
     const session = this.session(input.sessionId, input.fence)
     return dispatchPiRpcMessage(
       session,
       input,
       this.deps.logger,
-      () => this.sessions.get(input.sessionId) === session
+      () => this.sessions.get(input.sessionId) === session,
+      this.deps.dialect?.dispatchOptions
     )
   }
 
@@ -178,7 +172,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     if (input.turnId !== undefined && input.turnId !== turnId) {
       return { cancelled: false }
     }
-    if (!turnId && !session.turns.holdsDispatch) {
+    if (!turnId && !session.turns.holdsDispatch && !this.deps.dialect?.idleAbort) {
       return { cancelled: false }
     }
     session.turns.stop()
@@ -212,10 +206,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       session.selected,
       input.key,
       input.value,
-      {
-        signal: input.signal,
-        modelApplied: (model) => session.turns.usage.modelInForce(model)
-      },
+      { signal: input.signal, modelApplied: (model) => session.turns.usage.modelInForce(model) },
       session.optionProof
     )
   }
@@ -298,7 +289,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     piHistory.drainPiObservedExits(this.retiring, this.sessions)
   drainPendingWrites = (): Promise<void> =>
     piHistory.drainPiPendingWrites(this.retiringHistory, this.sessions)
-  private session(id: string, fence: number): PiRpcSession {
+  protected session(id: string, fence: number): PiRpcSession {
     const session = this.sessions.get(id)
     if (
       !session ||

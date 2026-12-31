@@ -24,7 +24,11 @@ export class PiRpcCompaction {
   requested = false
   constructor(
     private readonly context: PiRpcContextUsage,
-    private readonly hooks?: { onCompactionStart?: () => void; onCompactionEnd?: () => void }
+    private readonly hooks?: {
+      agentName?: string
+      onCompactionStart?: () => void
+      onCompactionEnd?: () => void
+    }
   ) {}
 
   get running(): boolean {
@@ -47,7 +51,10 @@ export class PiRpcCompaction {
     this.context.compacted(frame.result)
     const requested = this.requested
     this.requested = false
-    return [{ type: 'activity', text: null }, ...piCompactionRow(frame, requested)]
+    return [
+      { type: 'activity', text: null },
+      ...piCompactionRow(frame, requested, this.hooks?.agentName)
+    ]
   }
 
   /** Pi refuses prompts during a requested compaction; like Pi's own TUI, sends wait for any. */
@@ -66,7 +73,8 @@ export class PiRpcCompaction {
 
 function piCompactionRow(
   frame: Record<string, unknown>,
-  requested: boolean
+  requested: boolean,
+  agentName = 'Pi'
 ): ProviderTimelineEvent[] {
   const result = asRecord(frame.result)
   const item = `compaction:${randomUUID()}`
@@ -92,7 +100,7 @@ function piCompactionRow(
       item,
       body: {
         kind: 'status',
-        ...agentSessionFailureWords(failure, { agentName: 'Pi', surface: 'row' }),
+        ...agentSessionFailureWords(failure, { agentName, surface: 'row' }),
         tone: 'error'
       }
     }
@@ -136,7 +144,7 @@ export async function compactPiRpcSession(
         agentSessionFailureFact('providerRejected', {
           detail: providerDiagnostic(error.message, 'person')
         }),
-        { agentName: 'Pi', surface: 'rejection' }
+        { agentName: session.agentName, surface: 'rejection' }
       )
     }
   } finally {

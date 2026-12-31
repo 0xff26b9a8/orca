@@ -26,6 +26,8 @@ type Submission = {
   signInRefusal?: string
 }
 type DeliveryDeps = {
+  agentName?: string
+  correlated?: boolean
   send: (frame: JsonlRpcRecord) => Promise<void>
   rootExited?: () => boolean
   accepted: (id: string, at: number, held: readonly ProviderTimelineEvent[]) => void
@@ -38,15 +40,21 @@ type DeliveryDeps = {
   refused?: (held: readonly ProviderTimelineEvent[]) => void
 }
 
-function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome {
+function piRejection(
+  fact: SubmissionRejectionFact,
+  agentName: string
+): AgentSessionDispatchOutcome {
   return {
     state: 'rejected',
-    ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'rejection' })
+    ...agentSessionFailureWords(fact, { agentName, surface: 'rejection' })
   }
 }
 
-export function piExitedBeforeDispatch(): AgentSessionDispatchOutcome {
-  return piRejection(agentSessionFailureFact('providerExited', { neverReachedAgent: true }))
+export function piExitedBeforeDispatch(agentName = 'Pi'): AgentSessionDispatchOutcome {
+  return piRejection(
+    agentSessionFailureFact('providerExited', { neverReachedAgent: true }),
+    agentName
+  )
 }
 
 export class PiRpcPromptDelivery {
@@ -73,6 +81,9 @@ export class PiRpcPromptDelivery {
     if (this.ended) {
       throw new Error('Pi prompt queue unavailable')
     }
+    if (this.deps.correlated) {
+      frame = { ...frame, id: `orca-prompt:${id}` }
+    }
     const bytes = Buffer.byteLength(JSON.stringify(frame))
     if (
       this.pending.size >= 128 ||
@@ -81,7 +92,7 @@ export class PiRpcPromptDelivery {
       return {
         state: 'rejected',
         ...agentSessionFailureWords(agentSessionFailureFact('queueFull'), {
-          agentName: 'Pi',
+          agentName: this.deps.agentName ?? 'Pi',
           surface: 'rejection'
         })
       }
@@ -103,7 +114,7 @@ export class PiRpcPromptDelivery {
       await before?.()
       if (this.ended || this.deps.rootExited?.()) {
         this.remove(submission)
-        return piExitedBeforeDispatch()
+        return piExitedBeforeDispatch(this.deps.agentName)
       }
       if (canWrite && !canWrite()) {
         this.remove(submission)
@@ -140,14 +151,21 @@ export class PiRpcPromptDelivery {
 
   reply(frame: JsonlRpcRecord): void {
     const reply = piRpcPromptReplySchema.parse(frame)
-    const submission = this.acknowledgements.shift()
+    const index = this.deps.correlated
+      ? this.acknowledgements.findIndex((pending) => `orca-prompt:${pending.id}` === frame.promptId)
+      : 0
+    if (index < 0) {
+      return
+    }
+    const submission = this.acknowledgements.splice(index, 1)[0]
     if (!submission) {
       throw new Error('Pi prompt reply has no request')
     }
     if (!reply.success) {
-      const error = reply.error ?? 'Pi rejected the prompt'
+      const error = reply.error ?? `${this.deps.agentName ?? 'Pi'} rejected the prompt`
       const fact = piRpcFailureFact(error, 'providerRejected')
       if (
+        !this.deps.correlated &&
         !submission.accepted &&
         error.startsWith(MISSING_KEY_PREFIX) &&
         submission.retries++ < 8
@@ -192,7 +210,7 @@ export class PiRpcPromptDelivery {
         fact.kind === 'notSignedIn' && !submission.accepted
           ? { ...fact, neverReachedAgent: true as const }
           : fact
-      this.deps.settled(submission.id, piRejection(settledFact))
+      this.deps.settled(submission.id, piRejection(settledFact, this.deps.agentName ?? 'Pi'))
       if (submission.accepted) {
         this.deps.rejectedAfterAcceptance(fact)
       } else {
@@ -219,13 +237,16 @@ export class PiRpcPromptDelivery {
       if (submission.signInRefusal !== undefined) {
         this.deps.settled(
           submission.id,
-          piRejection({
-            ...piRpcFailureFact(submission.signInRefusal, 'providerRejected'),
-            neverReachedAgent: true
-          })
+          piRejection(
+            {
+              ...piRpcFailureFact(submission.signInRefusal, 'providerRejected'),
+              neverReachedAgent: true
+            },
+            this.deps.agentName ?? 'Pi'
+          )
         )
       } else if (!submission.writeStarted) {
-        this.deps.settled(submission.id, piExitedBeforeDispatch())
+        this.deps.settled(submission.id, piExitedBeforeDispatch(this.deps.agentName))
       } else if (!submission.accepted) {
         this.deps.settled(submission.id, {
           state: 'unknown',

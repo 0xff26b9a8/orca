@@ -19,10 +19,11 @@ import type { PiRpcSessionAdapterDeps } from './rpc-session-adapter'
 import { buildPiRpcLaunch } from './launch/rpc-launch'
 
 export async function resolvePiStartLaunch(
-  deps: Pick<PiRpcSessionAdapterDeps, 'resolveLaunch'>,
-  { identity, spawnToken }: StructuredAgentSessionAcquireInput,
+  deps: Pick<PiRpcSessionAdapterDeps, 'resolveLaunch' | 'buildLaunch'>,
+  input: StructuredAgentSessionAcquireInput,
   signal: AbortSignal
 ) {
+  const { identity, spawnToken } = input
   let launch: Awaited<ReturnType<PiRpcSessionAdapterDeps['resolveLaunch']>>
   try {
     launch = await waitForPromiseWithSignal(deps.resolveLaunch({ identity, spawnToken }), signal)
@@ -30,7 +31,11 @@ export async function resolvePiStartLaunch(
     // A start withdrawn while resolving is a close, not a failed preparation.
     throw signal.aborted ? new AgentSessionPreSpawnError(error) : launchPreparationFailure(error)
   }
-  return { launch, spec: buildPiRpcLaunch(launch), fresh: !launch.sessionFile && !launch.forkFile }
+  return {
+    launch,
+    spec: deps.buildLaunch ? deps.buildLaunch(launch, input) : buildPiRpcLaunch(launch),
+    fresh: !launch.sessionFile && !launch.forkFile
+  }
 }
 
 /** Takes this child's own exit when first seen, so a start settling meanwhile cannot miss it; the

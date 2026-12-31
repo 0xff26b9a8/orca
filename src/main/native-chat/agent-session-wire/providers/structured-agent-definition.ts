@@ -5,6 +5,7 @@ import type { AgentSessionStoredAgent } from '../../../../shared/agent-session/l
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionProviderTransport } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type StructuredAgentListedSelection = (
   saved: Readonly<Record<string, string>>,
@@ -20,6 +21,8 @@ export type StructuredAgentSwitchedEffort = (
 ) => string | undefined
 
 export type StructuredAgentDefinition = AgentSessionStoredAgent & {
+  /** Older handle namespaces this adapter can resolve; new handles still use handleTransport. */
+  legacyHandleTransports?: readonly AgentSessionProviderTransport[]
   capabilities: AgentSessionCapabilities
   /** Starts queue-only until the running agent confirms mid-turn steering support. */
   liveSteering?: true

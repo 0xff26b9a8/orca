@@ -7,6 +7,7 @@ import type {
   AgentJournalToolCallItem
 } from '../../journal/agent-session-journal-types'
 import type { NativeChatToolCallBlock } from '../../../native-chat/native-chat-types'
+import { isOmpResourceTarget } from '../../../omp-resource-target'
 import {
   mcpAppVersion,
   type AgentJournalMcpApp,
@@ -37,7 +38,7 @@ export function structuredAgentSessionToolCallBlock(
   if (action.kind === 'diff') {
     return {
       type: 'tool-call',
-      name: 'Diff',
+      name: itemId.startsWith('legacy:omp:') && isOmpResourceTarget(action.path) ? 'write' : 'Diff',
       input: { path: action.path, ...(action.paths ? { paths: action.paths } : {}) },
       callId: itemId
     }

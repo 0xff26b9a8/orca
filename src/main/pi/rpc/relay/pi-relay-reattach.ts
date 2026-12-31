@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { piRpcFailureStatus } from '../rpc-messages'
 import {
   isStructuredAgentSessionCommandTurnId,
   structuredAgentSessionCommandTurn
@@ -44,17 +44,12 @@ export function isPiRelayReplay(relayed: PiRelayedProcess | undefined): boolean 
 export function piTurnEndEvents(
   active: string,
   stopped: boolean,
-  failure?: AgentSessionFailureFact
+  failure?: AgentSessionFailureFact,
+  agentName?: string
 ): ProviderTimelineEvent[] {
   const out: ProviderTimelineEvent[] = []
   if (!stopped && failure) {
-    const words = agentSessionFailureWords(failure, { agentName: 'Pi', surface: 'row' })
-    const body = {
-      kind: 'status' as const,
-      tone: failure.kind === 'usageLimitReached' ? ('warning' as const) : ('error' as const),
-      ...words
-    }
-    out.push({ type: 'item.close', item: `error:${active}`, body })
+    out.push(piRpcFailureStatus(active, failure, agentName))
   }
   const outcome = stopped ? 'cancellation' : failure ? 'failure' : 'success'
   const state = stopped ? 'interrupted' : 'completed'

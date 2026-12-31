@@ -12,9 +12,13 @@ import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
-import { blockText, toolResultOutput } from './transcript-record-blocks'
+import { blockText, inlineToolResultImages, toolResultOutput } from './transcript-record-blocks'
 import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
+import { ompHistoricalEditBlocks } from '../../omp/rpc-edit-results'
+import { ompHistoricalTodoBlocks, ompTodoInputPlan } from '../../omp/rpc-todo'
+import { ompBackgroundNoticeBlocks } from '../../omp/rpc-background-notice'
+import { ompIncomingIrcBlock } from '../../omp/rpc-irc-notice'
 import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { decodeKnownCustomMessageBlocks } from './omp-custom-message-blocks'
 
@@ -87,12 +91,21 @@ function decodeOmpRecord(
       id,
       role: 'tool',
       blocks: [
+        ...ompHistoricalTodoBlocks(
+          message.details,
+          typeof message.toolName === 'string' ? message.toolName : undefined
+        ),
         {
           type: 'tool-result',
           output: toolResultOutput(message.content),
           ...(callId ? { callId } : {}),
           ...(message.isError === true ? { isError: true } : {})
-        }
+        },
+        ...inlineToolResultImages(message.content),
+        ...ompHistoricalEditBlocks(
+          message.details,
+          typeof message.toolName === 'string' ? message.toolName : undefined
+        )
       ],
       timestamp,
       source: 'transcript'
@@ -129,7 +142,7 @@ function decodeOmpRecord(
     if (message.display !== true) {
       return null
     }
-    const customBlocks = decodeKnownCustomMessageBlocks(message, customOptions)
+    const customBlocks = decodeOmpNotice(message, customOptions)
     const legacyBlocks =
       customBlocks && customBlocks.length > 0 ? customBlocks : ompContentBlocks(message.content)
     return legacyBlocks.length === 0
@@ -240,12 +253,19 @@ function ompFileMentionPaths(files: unknown): string[] {
 }
 
 /** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
+function decodeOmpNotice(record: Record<string, unknown>, options?: { compactPiGoal?: boolean }) {
+  const irc = ompIncomingIrcBlock(record)
+  return irc
+    ? [irc]
+    : (ompBackgroundNoticeBlocks(record) ?? decodeKnownCustomMessageBlocks(record, options))
+}
+
 export function displayedCustomMessageBlocks(
   record: Record<string, unknown>,
   options?: { compactPiGoal?: boolean }
 ): NativeChatBlock[] {
   return record.display === true
-    ? (decodeKnownCustomMessageBlocks(record, options) ?? ompContentBlocks(record.content))
+    ? (decodeOmpNotice(record, options) ?? ompContentBlocks(record.content))
     : []
 }
 
@@ -281,11 +301,12 @@ function ompContentBlock(record: Record<string, unknown> | null): NativeChatBloc
     }
     case 'toolCall': {
       const name = extractString(record.name) ?? 'tool'
+      const input = name === 'todo' ? ompTodoInputPlan(record.arguments) : null
       const callId = extractString(record.id)
       return {
         type: 'tool-call',
-        name,
-        input: record.arguments,
+        name: input ? 'update_plan' : name,
+        input: input ?? record.arguments,
         ...(callId ? { callId } : {})
       }
     }

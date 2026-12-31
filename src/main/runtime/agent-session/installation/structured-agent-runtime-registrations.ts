@@ -33,6 +33,7 @@ import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
 import { MUSE_MSP_RUNTIME_REGISTRATION } from './muse-msp-runtime-registration'
 import { ZCODE_RUNTIME_REGISTRATION } from './zcode-runtime-registration'
+import { createOmpRpcAdapter } from '../../../omp/rpc-runtime-registration'
 import {
   claudeLaunchEnvOverlay,
   claudeListingDeps
@@ -293,6 +294,8 @@ function registrationWithAdapter(
       return MUSE_MSP_RUNTIME_REGISTRATION
     case 'zcode':
       return ZCODE_RUNTIME_REGISTRATION
+    case 'omp':
+      return Object.assign(entry.metadata, { createAdapter: createOmpRpcAdapter })
     case 'codex':
       return Object.assign(entry.metadata, { createAdapter: createCodexAdapter })
     case 'claude':

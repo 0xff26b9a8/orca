@@ -43,6 +43,7 @@ export function agentDrivesSession(
     session.providerHandleChain.every(
       ({ handle }) =>
         (handle.transport === definition.handleTransport ||
+          definition.legacyHandleTransports?.includes(handle.transport) === true ||
           isCompatibleProviderHandleTransportMigration(handle, {
             agent: definition.agent,
             transport: definition.handleTransport

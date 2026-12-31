@@ -1,3 +1,4 @@
+import { decodeOmpRewindTarget } from '../../../omp-rewind-target'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../records/agent-session-fork'
 import { isAgentSessionRewindTarget, savedRewindKeys } from './agent-session-rewind'
 import { readAgentJournalTurn } from '../records/agent-session-turn-record'
@@ -22,6 +23,14 @@ export function agentSessionRewindTargetIds(
 ): ReadonlySet<string> {
   const openers = turnOpeners(items)
   const openerFor = (turn: string): string | undefined => openers.get(turn)
+  const ompOpeners = new Set(
+    items.flatMap((item) => {
+      const turn = readAgentJournalTurn(item.body)
+      return turn?.userItemId && turn.providerTurnId && decodeOmpRewindTarget(turn.providerTurnId)
+        ? [turn.userItemId]
+        : []
+    })
+  )
   const keys = savedRewindKeys(submissions)
   return new Set(
     items
@@ -29,7 +38,7 @@ export function agentSessionRewindTargetIds(
         (item) =>
           item.sequence > floor &&
           isAgentSessionRewindTarget(item, openerFor) &&
-          (portable
+          (portable || ompOpeners.has(item.itemId)
             ? !keys.omitted.has(item.itemId)
             : !keys.hasSubmission(item.itemId) || keys.nativeIdentity(item.itemId) !== null)
       )

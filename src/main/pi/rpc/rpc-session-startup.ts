@@ -60,6 +60,9 @@ export class PiRpcSessionStartup {
         notSignedIn: () => this.notSignedIn()
       })
     }
+    if (this.deps.dialect?.prepare) {
+      await this.wait(this.deps.dialect.prepare(this.connection), signal)
+    }
     const answer = await this.wait(
       this.connection.request('get_state', {}, { timeoutMs: null }),
       signal
@@ -69,7 +72,7 @@ export class PiRpcSessionStartup {
     if (state.model?.provider === 'unknown') {
       throw this.notSignedIn()
     }
-    const link = piRpcProviderLink(
+    const link = (this.deps.dialect?.providerLink ?? piRpcProviderLink)(
       launch,
       state.sessionFile,
       this.input.fence,

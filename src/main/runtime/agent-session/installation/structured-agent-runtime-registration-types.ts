@@ -93,7 +93,8 @@ export type StructuredAgentModelCatalogDeps = Pick<
   | 'resolveShellEnvironmentPolicy'
   | 'resolveAgentLaunchEnv'
   | 'claudeCliFlags'
->
+> &
+  Partial<Pick<StructuredAgentSessionRuntimeDeps, 'logger'>>
 export type StructuredAgentModelCatalogContext = {
   deps: StructuredAgentModelCatalogDeps
   environment: StructuredAgentAdapterContext['environment']

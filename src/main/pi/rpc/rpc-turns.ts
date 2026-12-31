@@ -1,3 +1,4 @@
+import { piRpcFailureFact } from './prompts/rpc-provider-failure'
 import type {
   AgentSessionDispatchOutcome,
   StructuredAgentSessionCommandRun
@@ -55,6 +56,8 @@ export class PiRpcTurns {
       failed: deps.failed
     })
     this.delivery = new PiRpcPromptDelivery({
+      agentName: deps.agentName,
+      correlated: deps.correlatedPrompts,
       send: (frame) =>
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
       settled: deps.settled,
@@ -200,10 +203,10 @@ export class PiRpcTurns {
       case 'auto_retry_start':
         this.touch()
         this.failure.clearTimestamp()
-        this.deps.lane.apply([piRpcRetryActivity(frame)])
+        this.deps.lane.apply([piRpcRetryActivity(frame, this.deps.agentName)])
         return
       case 'auto_retry_end':
-        this.deps.lane.apply([piRpcRetryActivity(frame)])
+        this.deps.lane.apply([piRpcRetryActivity(frame, this.deps.agentName)])
         this.failure.fromRetryEnd(frame, this.deps.replaying?.() === true)
         break
     }
@@ -226,6 +229,17 @@ export class PiRpcTurns {
       return placePiRpcIdleRows(rows, this.delivery, this.deps)
     }
     this.deps.lane.apply(rows)
+  }
+
+  reportPromptOutcome(outcome: 'success' | 'failure' | 'cancellation', detail?: string): void {
+    if (!this.ended) {
+      this.stopped ||= outcome === 'cancellation'
+      if (outcome === 'failure') {
+        this.failure.set(
+          piRpcFailureFact(detail ?? 'Agent prompt failed', 'providerResponseFailed')
+        )
+      }
+    }
   }
 
   stop(): void {
@@ -301,7 +315,7 @@ export class PiRpcTurns {
     this.deps.lane.apply(
       interruptedUnknown
         ? [{ type: 'turn.end', at: Date.now(), state: 'interrupted' }]
-        : piTurnEndEvents(this.active, this.stopped, this.failure.current)
+        : piTurnEndEvents(this.active, this.stopped, this.failure.current, this.deps.agentName)
     )
     this.active = this.adopted = undefined
     this.failure.clear()

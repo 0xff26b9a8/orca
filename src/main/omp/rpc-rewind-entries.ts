@@ -1,0 +1,108 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { readPiEntries } from '../pi/rpc/history/rpc-history-catch-up'
+import {
+  piEntriesAnswerSchema,
+  type PiEntriesAnswer,
+  type PiSessionEntry
+} from '../pi/rpc/history/rpc-history-import'
+import type { PiRpcConnection } from '../pi/rpc/rpc-session'
+import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import {
+  readJsonlFileSnapshot,
+  sameJsonlFileSnapshot
+} from '../usage/source-input/jsonl/jsonl-file-snapshot'
+import { ompRpcUserMessageSchema } from './rpc-user-message'
+
+const titleSlot = lazyZodSchema(() =>
+  z.object({ type: z.literal('title'), v: z.literal(1), title: z.string() })
+)
+const sessionHeader = lazyZodSchema(() =>
+  z.object({
+    type: z.literal('session'),
+    id: z.string().min(1),
+    version: z.number().int().min(2)
+  })
+)
+
+function rewindEntry(entry: PiSessionEntry): PiSessionEntry {
+  const user = ompRpcUserMessageSchema.safeParse(entry.message)
+  return {
+    id: entry.id,
+    parentId: entry.parentId,
+    type: entry.type,
+    mode: entry.mode,
+    timestamp: entry.timestamp,
+    customType: entry.customType,
+    attribution: entry.attribution,
+    ...(user.success ? { message: user.data } : {}),
+    ...(entry.type === 'custom_message' && entry.display !== undefined
+      ? { display: entry.display }
+      : {})
+  }
+}
+
+/** Keep large tool results off RPC; the native cursor still proves the loaded tree's leaf. */
+export async function readOmpRewindEntries(
+  connection: Pick<PiRpcConnection, 'request'>,
+  sessionFile: string,
+  signal?: AbortSignal
+): Promise<PiEntriesAnswer> {
+  try {
+    return await readPiEntries(connection, null)
+  } catch (error) {
+    if (
+      !(error instanceof JsonlRpcResponseError) ||
+      error.command !== 'get_entries' ||
+      error.message !== 'RPC response exceeded the transport limit'
+    ) {
+      throw error
+    }
+  }
+  const before = await readJsonlFileSnapshot(sessionFile)
+  const entries: PiSessionEntry[] = []
+  const ids = new Set<string>()
+  let header = false
+  let first = true
+  await visitJsonlLinesFromOffset(sessionFile, 0, (line, _endOffset, terminated) => {
+    signal?.throwIfAborted()
+    if (!terminated) {
+      throw new Error('OMP session has an incomplete entry')
+    }
+    const value: unknown = JSON.parse(line)
+    if (first && titleSlot.safeParse(value).success) {
+      first = false
+      return
+    }
+    first = false
+    if (!header) {
+      sessionHeader.parse(value)
+      header = true
+      return
+    }
+    const entry = piEntriesAnswerSchema.shape.entries.element.parse(value)
+    if (ids.has(entry.id)) {
+      throw new Error('OMP session has duplicate entry ids')
+    }
+    ids.add(entry.id)
+    entries.push(rewindEntry(entry))
+  })
+  const tail = entries.at(-1)?.id
+  if (!tail) {
+    throw new Error('OMP session has no rewind entries')
+  }
+  signal?.throwIfAborted()
+  const native = await readPiEntries(connection, tail)
+  if (!sameJsonlFileSnapshot(before, await readJsonlFileSnapshot(sessionFile))) {
+    throw new Error('OMP session changed while reading rewind entries')
+  }
+  for (const entry of native.entries) {
+    if (ids.has(entry.id)) {
+      throw new Error('OMP native entries disagree with the saved tree')
+    }
+    ids.add(entry.id)
+    entries.push(rewindEntry(entry))
+  }
+  return { entries, leafId: native.leafId }
+}

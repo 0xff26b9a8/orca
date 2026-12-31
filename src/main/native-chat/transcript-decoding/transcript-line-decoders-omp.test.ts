@@ -11,6 +11,37 @@ import {
 } from './transcript-line-decoders-omp'
 
 describe('decodeOmpTranscriptLine', () => {
+  it('decodes a running background job output match as a compact notice', () => {
+    const line = JSON.stringify({
+      type: 'custom_message',
+      id: 'n1',
+      customType: 'async-notify',
+      display: true,
+      content:
+        '<system-notice>\nBackground job pwsh-6 (run-checks) is still running. Its output matched /passed/:\n69 tests passed\n</system-notice>',
+      details: {
+        reports: [
+          {
+            id: 'pwsh-6',
+            type: 'bash',
+            pattern: 'passed',
+            lines: ['69 tests passed'],
+            omitted: 0,
+            running: true,
+            stopped: false
+          }
+        ]
+      }
+    })
+    expect(decodeOmpChatTranscriptLine(line, 'fallback')?.blocks).toEqual([
+      {
+        type: 'text',
+        tone: 'notice',
+        text: 'Background job pwsh-6 matched its output filter (still running)'
+      }
+    ])
+  })
+
   it('preserves callId on toolCall and toolResult blocks for pairing in imported history', () => {
     const callLine = JSON.stringify({
       type: 'message',
