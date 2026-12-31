@@ -1,8 +1,8 @@
 import { runInNewContext } from 'node:vm'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { AgentJournalQuestion } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionQuestionAnswer } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQuestionAnswer } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { PiRpcDialogPresentation } from '../pi/rpc/rpc-extension-dialogs'
 import { ompRpcFormFields, type OmpRpcFormField } from './rpc-form-fields'
 
@@ -105,6 +105,10 @@ function fieldValue(
     }
     return field.multi && field.options.length > 1 ? values : values[0]
   }
+  return textFieldValue(field, answer)
+}
+
+function textFieldValue(field: OmpRpcFormField, answer: AgentSessionQuestionAnswer): FormValue {
   if (answer.optionIds.length || answer.other === undefined) {
     throw new Error('OMP form requires text')
   }

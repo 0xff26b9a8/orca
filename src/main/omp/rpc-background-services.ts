@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { BoundedMap } from '../../shared/collections/bounded-map'
-import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 
 const id = lazyZodSchema(() => z.string().min(1).max(512))
 const serviceSchema = lazyZodSchema(() =>

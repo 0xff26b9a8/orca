@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { BoundedMap } from '../../shared/collections/bounded-map'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { isPlainRecord as isRecord } from '#shared/validation/plain-record'
-import { ompNativeToolResults } from './rpc-tool-results'
+import { ompNativeToolResults } from '../native-chat/transcript-decoding/omp/rpc-tool-results'
 import { OmpRpcBackgroundServices } from './rpc-background-services'
-import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 
 const id = lazyZodSchema(() => z.string().min(1).max(512))
@@ -65,29 +65,7 @@ export class OmpRpcBackgroundTasks {
       return []
     }
     if (frame.type === 'message_start' || frame.type === 'message_end') {
-      const message = messageSchema.safeParse(frame.message)
-      if (!message.success) {
-        return []
-      }
-      if (message.data.role === 'assistant') {
-        this.nativeAt = message.data.timestamp
-      }
-      if (message.data.role !== 'custom') {
-        return []
-      }
-      const details = message.data.details
-      if (message.data.customType === 'async-result' && Array.isArray(details?.jobs)) {
-        return details.jobs.flatMap((value) => {
-          const parsed = z.object({ jobId: id, status: jobStatus.optional() }).safeParse(value)
-          return parsed.success
-            ? this.endJob(parsed.data.jobId, parsed.data.status ?? 'unknown')
-            : []
-        })
-      }
-      if (message.data.customType === 'launch-completion' && Array.isArray(details?.daemons)) {
-        return details.daemons.flatMap((value) => this.services.complete(value))
-      }
-      return []
+      return this.receiveMessage(frame.message)
     }
     if (frame.type !== 'tool_execution_end' && frame.type !== 'tool_execution_update') {
       return []
@@ -158,6 +136,30 @@ export class OmpRpcBackgroundTasks {
       }
     }
     return evidence
+  }
+
+  private receiveMessage(value: unknown): AgentChildWorkEvidence[] {
+    const message = messageSchema.safeParse(value)
+    if (!message.success) {
+      return []
+    }
+    if (message.data.role === 'assistant') {
+      this.nativeAt = message.data.timestamp
+    }
+    if (message.data.role !== 'custom') {
+      return []
+    }
+    const details = message.data.details
+    if (message.data.customType === 'async-result' && Array.isArray(details?.jobs)) {
+      return details.jobs.flatMap((value) => {
+        const parsed = z.object({ jobId: id, status: jobStatus.optional() }).safeParse(value)
+        return parsed.success ? this.endJob(parsed.data.jobId, parsed.data.status ?? 'unknown') : []
+      })
+    }
+    if (message.data.customType === 'launch-completion' && Array.isArray(details?.daemons)) {
+      return details.daemons.flatMap((value) => this.services.complete(value))
+    }
+    return []
   }
 
   private job(incoming: Job): AgentChildWorkEvidence[] {

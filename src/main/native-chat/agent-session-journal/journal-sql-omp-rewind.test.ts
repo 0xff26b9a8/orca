@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { encodeOmpRewindTarget } from '../../../shared/omp-rewind-target'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { encodeOmpRewindTarget } from '#shared/omp-rewind-target'
 import { rewindMessage, sqlRewindFixture } from './journal-sql-rewind.test-fixture'
 
 const cleanup: (() => void)[] = []

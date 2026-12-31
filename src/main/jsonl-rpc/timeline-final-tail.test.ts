@@ -1,6 +1,6 @@
 import { readTestJournalItems } from '../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   closeProviderTimelineRigs,
   openProviderTimelineRig,

@@ -5,7 +5,7 @@ import {
   hasReplayAccountIdentity,
   replayLaunchDirectoryMatches
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
-import { OMP_RPC_RUNTIME_METADATA } from '../../../omp/rpc-runtime-metadata'
+import { OMP_RPC_RUNTIME_METADATA } from './omp/rpc-runtime-metadata'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../agent-acp/acp-launch-registry'

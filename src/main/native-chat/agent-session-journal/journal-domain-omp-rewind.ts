@@ -1,5 +1,5 @@
-import { decodeOmpRewindTarget, encodeOmpRewindTarget } from '../../../shared/omp-rewind-target'
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { decodeOmpRewindTarget, encodeOmpRewindTarget } from '#shared/omp-rewind-target'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import type { JournalRewindCut, JournalRewindSelection } from './rewind/journal-domain-rewind-cut'

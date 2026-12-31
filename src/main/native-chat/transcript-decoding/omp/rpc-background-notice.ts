@@ -1,9 +1,6 @@
-import type {
-  NativeChatBlock,
-  NativeChatTextBlock
-} from '../../shared/native-chat/native-chat-types'
-import { asRecord } from '../ai-vault/parsing/session-record-fields'
-import { inlineToolResultImages } from '../native-chat/transcript-decoding/transcript-record-blocks'
+import type { NativeChatBlock, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
+import { inlineToolResultImages } from '../transcript-record-blocks'
 
 export function ompBackgroundNoticeBlocks(
   record: Record<string, unknown>

@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PiRpcMessages } from '../pi/rpc/rpc-messages'
 import { PiRpcContextUsage } from '../pi/rpc/rpc-context-usage'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
-import { ompEditResultEvents } from './rpc-edit-results'
-import { ompTodoEvents } from './rpc-todo'
+import { ompEditResultEvents } from '../native-chat/transcript-decoding/omp/rpc-edit-results'
+import { ompTodoEvents } from '../native-chat/transcript-decoding/omp/rpc-todo'
 
 const lifecycleSchema = lazyZodSchema(() =>
   z.object({

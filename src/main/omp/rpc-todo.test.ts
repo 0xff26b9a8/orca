@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decodeOmpTranscriptLine } from '../native-chat/transcript-decoding/transcript-line-decoders-omp'
-import { ompTodoEvents, ompTodoInputPlan } from './rpc-todo'
+import { ompTodoEvents, ompTodoInputPlan } from '../native-chat/transcript-decoding/omp/rpc-todo'
 
 const phases = [
   {

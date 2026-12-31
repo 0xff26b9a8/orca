@@ -13,7 +13,7 @@ import {
   claudeToolResultText,
   claudeToolResultFailed
 } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
-import { buildImageDataUri } from '../../../shared/file-preview/image-data-uri'
+import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
 
 export function inlineToolResultImages(content: unknown): NativeChatImageRefBlock[] {
   if (!Array.isArray(content)) {

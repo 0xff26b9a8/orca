@@ -3,7 +3,7 @@ import {
   agentSessionPromptQuestions,
   isValidAgentSessionQuestionAnswers,
   type AgentSessionQuestionAnswer
-} from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import {
   closeOmpRpcAdapterFixtures,
   setupOmpRpcAdapter as setup

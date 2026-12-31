@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PiRpcDialogCallbacks } from '../pi/rpc/rpc-dialog-callbacks'
 import type { PiRpcDialogs } from '../pi/rpc/rpc-session-contracts'
 import {

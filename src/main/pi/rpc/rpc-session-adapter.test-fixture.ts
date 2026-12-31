@@ -1,5 +1,5 @@
-import { expect, vi, type Mock } from 'vitest'
-import type { AgentSessionProcessIdentity } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { expect, vi } from 'vitest'
+import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   closeProviderTimelineRigs,
@@ -109,21 +109,6 @@ export class FakeConnection implements PiRpcConnection {
       exit: { code: 1, signal: null, processless: false }
     })
   }
-}
-
-type PiLifecycleEvent = Parameters<PiRpcSessionAdapterDeps['onLifecycle']>[0]
-
-export function reportedEvent<T extends PiLifecycleEvent['type']>(
-  lifecycle: Mock<PiRpcSessionAdapterDeps['onLifecycle']>,
-  type: T
-): Extract<PiLifecycleEvent, { type: T }> {
-  const isType = (event: PiLifecycleEvent): event is Extract<PiLifecycleEvent, { type: T }> =>
-    event.type === type
-  const found = lifecycle.mock.calls.map(([event]) => event).find(isType)
-  if (!found) {
-    throw new Error(`no ${type} event was reported`)
-  }
-  return found
 }
 
 export async function setup(

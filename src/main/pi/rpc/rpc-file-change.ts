@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isOmpResourceTarget } from '../../../shared/omp-resource-target'
-import type { AgentJournalDiffItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isOmpResourceTarget } from '#shared/omp-resource-target'
+import type { AgentJournalDiffItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
 

@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { OmpRpcSubagents } from './rpc-subagents'
 import { OmpRpcBackgroundTasks } from './rpc-background-tasks'
 import { OmpRpcSubagentMessages } from './rpc-subagent-messages'
-import { ompEditResultEvents } from './rpc-edit-results'
-import { ompTodoEvents } from './rpc-todo'
+import { ompEditResultEvents } from '../native-chat/transcript-decoding/omp/rpc-edit-results'
+import { ompTodoEvents } from '../native-chat/transcript-decoding/omp/rpc-todo'
 import { receiveOmpNotification } from './rpc-notifications'
 import { ompRpcUserMessageSchema } from './rpc-user-message'
 import { goalSchema } from './rpc-goal'
@@ -102,6 +102,23 @@ export function reportGoal(session: PiRpcSession, value: unknown): void {
   ])
 }
 
+function toolEdits(frame: JsonlRpcRecord, session: PiRpcSession) {
+  const todoEdits = ompTodoEvents(frame)
+  const todoCallId = typeof frame.toolCallId === 'string' ? frame.toolCallId : undefined
+  let mappedTodos = mappedTodoCalls.get(session)
+  if (frame.type === 'tool_execution_start' && todoCallId && todoEdits.length > 0) {
+    mappedTodos ??= new Set<string>()
+    mappedTodoCalls.set(session, mappedTodos)
+    mappedTodos.add(todoCallId)
+  }
+  return {
+    edits: [...ompEditResultEvents(frame), ...todoEdits],
+    mappedTodo: todoCallId !== undefined && mappedTodos?.has(todoCallId) === true,
+    todoCallId,
+    mappedTodos
+  }
+}
+
 export function receiveOmpFrame(
   frame: JsonlRpcRecord,
   session: PiRpcSession,
@@ -133,27 +150,7 @@ export function receiveOmpFrame(
   if (frame.type === 'subagent_event') {
     return true
   }
-  const todoEdits = ompTodoEvents(frame)
-  const todoCallId = typeof frame.toolCallId === 'string' ? frame.toolCallId : undefined
-  let mappedTodos = mappedTodoCalls.get(session)
-  if (frame.type === 'tool_execution_start' && todoCallId && todoEdits.length > 0) {
-    mappedTodos ??= new Set<string>()
-    mappedTodoCalls.set(session, mappedTodos)
-    mappedTodos.add(todoCallId)
-  }
-  const mappedTodoUpdate =
-    todoCallId !== undefined &&
-    mappedTodos?.has(todoCallId) === true &&
-    frame.type === 'tool_execution_update'
-  const mappedTodoStart =
-    todoCallId !== undefined &&
-    mappedTodos?.has(todoCallId) === true &&
-    frame.type === 'tool_execution_start'
-  const mappedTodoEnd =
-    todoCallId !== undefined &&
-    mappedTodos?.has(todoCallId) === true &&
-    frame.type === 'tool_execution_end'
-  const edits = [...ompEditResultEvents(frame), ...todoEdits]
+  const { edits, mappedTodo, todoCallId, mappedTodos } = toolEdits(frame, session)
   let tasks = backgroundTasks.get(session)
   if (!tasks) {
     tasks = new OmpRpcBackgroundTasks()
@@ -166,7 +163,7 @@ export function receiveOmpFrame(
   if (receiveOmpNotification(frame, session)) {
     return true
   }
-  if (mappedTodoUpdate) {
+  if (mappedTodo && frame.type === 'tool_execution_update') {
     return true
   }
   if (frame.type === 'message_start' || frame.type === 'message_end') {
@@ -199,6 +196,25 @@ export function receiveOmpFrame(
     session.lane.childWork(evidence)
     return true
   }
+  if (receiveOmpControl(frame, session)) {
+    return true
+  }
+  if (edits.length > 0) {
+    if (
+      !mappedTodo ||
+      (frame.type !== 'tool_execution_start' && frame.type !== 'tool_execution_end')
+    ) {
+      session.turns.receive(frame)
+    }
+    session.lane.apply(edits)
+  }
+  if (frame.type === 'tool_execution_end' && todoCallId) {
+    mappedTodos?.delete(todoCallId)
+  }
+  return edits.length > 0
+}
+
+function receiveOmpControl(frame: JsonlRpcRecord, session: PiRpcSession): boolean {
   if (frame.type === 'goal_updated') {
     reportGoal(session, frame.goal)
     return true
@@ -249,18 +265,5 @@ export function receiveOmpFrame(
     return true
   }
 
-  if (edits.length > 0) {
-    if (!mappedTodoStart && !mappedTodoEnd) {
-      session.turns.receive(frame)
-    }
-    session.lane.apply(edits)
-    if (frame.type === 'tool_execution_end' && todoCallId && mappedTodos) {
-      mappedTodos.delete(todoCallId)
-    }
-    return true
-  }
-  if (frame.type === 'tool_execution_end' && todoCallId && mappedTodos) {
-    mappedTodos.delete(todoCallId)
-  }
   return false
 }

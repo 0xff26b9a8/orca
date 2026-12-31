@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
 import type { PiRpcConnection } from '../pi/rpc/rpc-session'
 

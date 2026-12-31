@@ -109,6 +109,78 @@ export function ompRpcFormFields(html: string): {
   const groups = new Map<string, OmpRpcFormField>()
   const hidden: Record<string, string> = Object.create(null)
   let pending: string[] = []
+  const addControl = (node: Element, wrapping: string): void => {
+    const name = attr(node, 'name')
+    const type =
+      node.tagName === 'input' ? (attr(node, 'type') || 'text').toLowerCase() : node.tagName
+    if (['button', 'file', 'image', 'reset', 'submit'].includes(type)) {
+      return
+    }
+    if (type === 'hidden') {
+      if (name) {
+        hidden[name] = attr(node, 'value')
+      }
+      return
+    }
+    if (!name) {
+      return
+    }
+    if (type === 'password') {
+      throw new Error('Secret OMP forms cannot be displayed')
+    }
+    const label =
+      wrapping || labels.get(attr(node, 'id')) || attr(node, 'ariaLabel') || attr(node, 'title')
+    const caption = compact(pending.join(''))
+    pending = []
+    const title = label || name.replace(/[_-]+/g, ' ')
+    const field: OmpRpcFormField = {
+      name,
+      type,
+      question: caption && caption !== title ? `${caption}\n\n${title}` : title,
+      required: node.properties.required === true,
+      multi: type === 'checkbox' || node.properties.multiple === true,
+      other: false,
+      value: type === 'textarea' ? text(node).replace(/^\r?\n/, '') : attr(node, 'value'),
+      placeholder: attr(node, 'placeholder'),
+      min: numberAttr(node, 'min'),
+      max: numberAttr(node, 'max'),
+      minLength: numberAttr(node, 'minLength'),
+      maxLength: numberAttr(node, 'maxLength'),
+      ...(attr(node, 'pattern') ? { pattern: attr(node, 'pattern') } : {})
+    }
+    if (type === 'radio' || type === 'checkbox') {
+      const option = {
+        value: node.properties.value === undefined ? 'on' : attr(node, 'value'),
+        label: label || attr(node, 'value') || name,
+        checked: node.properties.checked === true,
+        disabled: node.properties.disabled === true
+      }
+      const key = `${type}\0${name}`
+      const group = groups.get(key)
+      if (group) {
+        group.options!.push(option)
+        group.required ||= field.required
+        if (caption) {
+          group.question += `\n\n${caption}`
+        }
+        return
+      }
+      field.question = caption || option.label
+      field.options = [option]
+      groups.set(key, field)
+    } else if (type === 'select') {
+      field.options = elements(node)
+        .filter((child) => child.tagName === 'option')
+        .map((option) => ({
+          value:
+            option.properties.value === undefined ? compact(text(option)) : attr(option, 'value'),
+          label: compact(text(option)),
+          checked: option.properties.selected === true,
+          disabled: option.properties.disabled === true
+        }))
+    }
+    fields.push(field)
+  }
   const visit = (node: Root | RootContent, wrapping = ''): void => {
     if (node.type === 'text') {
       pending.push(node.value)
@@ -135,78 +207,7 @@ export function ompRpcFormFields(html: string): {
         }
       }
       if (controls.has(node.tagName)) {
-        const name = attr(node, 'name')
-        const type =
-          node.tagName === 'input' ? (attr(node, 'type') || 'text').toLowerCase() : node.tagName
-        if (['button', 'file', 'image', 'reset', 'submit'].includes(type)) {
-          return
-        }
-        if (type === 'hidden') {
-          if (name) {
-            hidden[name] = attr(node, 'value')
-          }
-          return
-        }
-        if (!name) {
-          return
-        }
-        if (type === 'password') {
-          throw new Error('Secret OMP forms cannot be displayed')
-        }
-        const label =
-          wrapping || labels.get(attr(node, 'id')) || attr(node, 'ariaLabel') || attr(node, 'title')
-        const caption = compact(pending.join(''))
-        pending = []
-        const title = label || name.replace(/[_-]+/g, ' ')
-        const field: OmpRpcFormField = {
-          name,
-          type,
-          question: caption && caption !== title ? `${caption}\n\n${title}` : title,
-          required: node.properties.required === true,
-          multi: type === 'checkbox' || node.properties.multiple === true,
-          other: false,
-          value: type === 'textarea' ? text(node).replace(/^\r?\n/, '') : attr(node, 'value'),
-          placeholder: attr(node, 'placeholder'),
-          min: numberAttr(node, 'min'),
-          max: numberAttr(node, 'max'),
-          minLength: numberAttr(node, 'minLength'),
-          maxLength: numberAttr(node, 'maxLength'),
-          ...(attr(node, 'pattern') ? { pattern: attr(node, 'pattern') } : {})
-        }
-        if (type === 'radio' || type === 'checkbox') {
-          const option = {
-            value: node.properties.value === undefined ? 'on' : attr(node, 'value'),
-            label: label || attr(node, 'value') || name,
-            checked: node.properties.checked === true,
-            disabled: node.properties.disabled === true
-          }
-          const key = `${type}\0${name}`
-          const group = groups.get(key)
-          if (group) {
-            group.options!.push(option)
-            group.required ||= field.required
-            if (caption) {
-              group.question += `\n\n${caption}`
-            }
-            return
-          }
-          field.question = caption || option.label
-          field.options = [option]
-          groups.set(key, field)
-        } else if (type === 'select') {
-          field.options = elements(node)
-            .filter((child) => child.tagName === 'option')
-            .map((option) => ({
-              value:
-                option.properties.value === undefined
-                  ? compact(text(option))
-                  : attr(option, 'value'),
-              label: compact(text(option)),
-              checked: option.properties.selected === true,
-              disabled: option.properties.disabled === true
-            }))
-        }
-        fields.push(field)
+        addControl(node, wrapping)
         return
       }
       if (blocks.has(node.tagName)) {

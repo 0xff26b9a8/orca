@@ -1,12 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { boundedDiffPatch } from '../native-chat/bounded-diff-patch'
-import { ompNativeToolResults } from './rpc-tool-results'
-import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
-import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
-import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
-import { journalPayload } from '../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
-import { isOmpResourceTarget } from '../../shared/omp-resource-target'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { boundedDiffPatch } from '../../bounded-diff-patch'
+import { ompNativeToolResults, type OmpToolFrame } from './rpc-tool-results'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import type { ProviderTimelineEvent } from '../../agent-session-timeline/provider-timeline-event'
+import { journalPayload } from '../../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { isOmpResourceTarget } from '#shared/omp-resource-target'
 
 const editSchema = lazyZodSchema(() =>
   z.object({
@@ -79,7 +78,7 @@ export function ompResolvedEdits(
   return edits
 }
 
-export function ompEditResultEvents(frame: JsonlRpcRecord): ProviderTimelineEvent[] {
+export function ompEditResultEvents(frame: OmpToolFrame): ProviderTimelineEvent[] {
   if (
     !['tool_execution_end', 'tool_execution_update'].includes(frame.type) ||
     typeof frame.toolCallId !== 'string'

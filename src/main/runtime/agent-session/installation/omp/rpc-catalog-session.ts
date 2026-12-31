@@ -1,20 +1,20 @@
-import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { createStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { runAgentModelCatalogSession } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
-} from '../native-chat/agent-launch/structured-agent-command-resolution'
-import { piRpcSessionlessEnvironment } from '../pi/rpc/launch/rpc-launch'
-import type { PiRpcConnection } from '../pi/rpc/rpc-session'
-import type { StructuredAgentModelCatalogContext } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import { openOmpRpcConnection } from './rpc-connection'
-import { buildOmpRpcLaunch, resolveOmpRpcInvocation } from './rpc-launch'
+} from '../../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { piRpcSessionlessEnvironment } from '../../../../pi/rpc/launch/rpc-launch'
+import type { PiRpcConnection } from '../../../../pi/rpc/rpc-session'
+import type { StructuredAgentModelCatalogContext } from '../structured-agent-runtime-registration-types'
+import { openOmpRpcConnection } from '../../../../omp/rpc-connection'
+import { buildOmpRpcLaunch, resolveOmpRpcInvocation } from '../../../../omp/rpc-launch'
 
 const logger = createStructuredAgentSessionLogger()
 

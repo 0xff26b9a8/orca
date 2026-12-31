@@ -1,20 +1,20 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from '../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalWriterCommand, JournalWriterOperation } from './writing/journal-writer-command'
 import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
-import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import { runJournalTransaction } from './database/journal-database'
 import { installJournalEndedTurnCounts } from './database/journal-ended-turn-counts'
 import { JournalSqlCommand } from './writing/journal-sql-command'
 import { JournalSqlBatch } from './sql-writer/journal-sql-batch'
 
-export const lifecycleTarget = { sessionId: 'chat', epoch: 'epoch', ownerToken: 'owner' }
-export const lifecycleOptions = { fence: 1, turnScope: { kind: 'thread' as const } }
-export const lifecycleFacts: JournalWriterHostFacts = {
+const lifecycleTarget = { sessionId: 'chat', epoch: 'epoch', ownerToken: 'owner' }
+const lifecycleFacts: JournalWriterHostFacts = {
   identity: {
     sessionId: 'chat',
     workspaceId: 'workspace',
@@ -23,10 +23,6 @@ export const lifecycleFacts: JournalWriterHostFacts = {
     providerHandle: codexProviderHandle('thread')
   }
 }
-export const lifecycleIdentity = (clientMessageId: string) => ({
-  provider: 'orca' as const,
-  clientMessageId
-})
 
 export function domainLifecycleFixture(cleanups: (() => void)[], sessionId = 'chat') {
   const target = { ...lifecycleTarget, sessionId }
@@ -42,7 +38,7 @@ export function domainLifecycleFixture(cleanups: (() => void)[], sessionId = 'ch
   ).run(sessionId)
   cleanups.push(() => {
     db.close()
-    rmSync(directory, { recursive: true, force: true })
+    removeTreeKeepingLinkTargetsSync(directory)
   })
   return {
     directory,

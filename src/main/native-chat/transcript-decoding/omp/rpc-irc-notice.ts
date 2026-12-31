@@ -1,6 +1,6 @@
-import type { NativeChatTextBlock } from '../../shared/native-chat/native-chat-types'
-import { extractString } from '../../shared/text/trimmed-string'
-import { asRecord } from '../ai-vault/parsing/session-record-fields'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import { extractString } from '#shared/text/trimmed-string'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 export function ompIncomingIrcBlock(record: Record<string, unknown>): NativeChatTextBlock | null {
   if (

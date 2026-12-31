@@ -13,7 +13,7 @@ import { OmpRpcRewind, prepareOmpRewind, rewindOmpSession, supportsOmpRewind } f
 import { stopOmpSubagents, supportsOmpSubagentStop } from './rpc-subagent-stops'
 import { importOmpSubagentHistory } from './rpc-subagent-history'
 import { OmpRpcConversationCopies } from './rpc-conversation-copies'
-import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 
 export class OmpRpcSessionAdapter extends PiRpcSessionAdapter {
   private readonly copies: OmpRpcConversationCopies

@@ -1,13 +1,13 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { StructuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
-import { OMP_RPC_AGENT } from './rpc-agent-definition'
-import { OMP_RPC_MINIMUM_VERSIONS, resolveOmpRpcCommand } from './rpc-launch'
+import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredAgentRuntimeMetadata } from '../structured-agent-runtime-registration-types'
+import { supportsSupervisedProviderChildLocation } from '../../../../provider-process/supervised-provider-child-location'
+import { OMP_RPC_AGENT } from '../../../../omp/rpc-agent-definition'
+import { OMP_RPC_MINIMUM_VERSIONS, resolveOmpRpcCommand } from '../../../../omp/rpc-launch'
 import { createOmpRpcModelCatalogProbe } from './rpc-model-catalog-probe'
-import { OMP_TRANSCRIPT_IMPORT } from './omp-transcript-import'
-import { OMP_SESSION_HISTORY } from './omp-session-history'
+import { OMP_TRANSCRIPT_IMPORT } from '../../../../omp/omp-transcript-import'
+import { OMP_SESSION_HISTORY } from '../../../../omp/omp-session-history'
 
 export const OMP_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
   definition: OMP_RPC_AGENT,

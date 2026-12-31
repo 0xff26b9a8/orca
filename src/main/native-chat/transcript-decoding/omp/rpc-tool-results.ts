@@ -1,5 +1,7 @@
 import { isPlainRecord as isRecord } from '#shared/validation/plain-record'
 
+export type OmpToolFrame = { type: string; [key: string]: unknown }
+
 export type OmpNativeToolResult = {
   details: Record<string, unknown>
   toolName?: string

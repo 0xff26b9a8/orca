@@ -5,7 +5,7 @@ import type { AgentSessionStoredAgent } from '../../../../shared/agent-session/l
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentSessionProviderTransport } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionProviderTransport } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type StructuredAgentListedSelection = (
   saved: Readonly<Record<string, string>>,

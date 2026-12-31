@@ -1,14 +1,14 @@
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter
-} from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
+} from '../structured-agent-runtime-registration-types'
 import {
   composeStructuredLaunch,
   structuredAgentLaunchSources
-} from '../runtime/agent-session/launch/structured-agent-launch-composition'
-import { OMP_RPC_AGENT } from './rpc-agent-definition'
-import { ompRpcLaunchPart } from './rpc-launch'
-import { OmpRpcSessionAdapter } from './rpc-session-adapter'
+} from '../../launch/structured-agent-launch-composition'
+import { OMP_RPC_AGENT } from '../../../../omp/rpc-agent-definition'
+import { ompRpcLaunchPart } from './rpc-launch-part'
+import { OmpRpcSessionAdapter } from '../../../../omp/rpc-session-adapter'
 import { createOmpRpcAtRestCommands } from './rpc-at-rest-commands'
 
 export function createOmpRpcAdapter(

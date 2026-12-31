@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { AgentSessionOptionsResult } from '../../shared/agent-session/options/protocol/agent-session-options-result'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { PiRpcRequester } from '../pi/rpc/options/rpc-model-options'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 
 const stateSchema = lazyZodSchema(() =>
   z.object({

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { PiRpcDialogCallbacks } from '../pi/rpc/rpc-dialog-callbacks'
 import type { PiRpcDialogPresentation } from '../pi/rpc/rpc-extension-dialogs'

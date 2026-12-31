@@ -1,9 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
-import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
-import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
-import { ompNativeToolResults } from './rpc-tool-results'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import type { ProviderTimelineEvent } from '../../agent-session-timeline/provider-timeline-event'
+import { ompNativeToolResults, type OmpToolFrame } from './rpc-tool-results'
 
 const taskSchema = lazyZodSchema(() =>
   z.object({
@@ -125,7 +124,7 @@ function normalizedPlan(details: Record<string, unknown>, toolName?: string): Om
   return null
 }
 
-export function ompTodoEvents(frame: JsonlRpcRecord): ProviderTimelineEvent[] {
+export function ompTodoEvents(frame: OmpToolFrame): ProviderTimelineEvent[] {
   if (
     frame.type === 'tool_execution_start' &&
     frame.toolName === 'todo' &&
